@@ -1,5 +1,12 @@
 # CHANGELOG — Baraka Market
 
+## v1.9.4 (2026-12-06) — مصدر واحد للحقيقة: الدفتر يملك السجل (ADR-054)
+- **السبب**: فجوة إنتاج 2026-12-05 — الذاكرة تجمّدت عند بيعين (1 275 دج) والدفتر يحمل 13 مكتملًا + 2 ملغاة؛ لا فقدان مال، والتنبيه الصادق ومنع الإغلاق حميا السلسلة.
+- **المصالحة**: قراءات `sales_day_full` للقراءة فقط (Rust + `sqlite.ts` + `GET /api/sales/day/:day/full`) + سلطة `sales-ledger` (تعيين سنتيم دقيق + تبنّي idempotent + بصمة) + تحقق تلقائي (إقلاع/تركيز/commit/void/drain) يستدرك الغائبين في الذاكرة والمحاسبة والـZ.
+- **توحيد اليوم الجبائي**: كل تواريخ العميل عبر `fiscalDayISO` (المحاسبة `inPeriod`/الشهر، التثبيت، المصاريف، الملصقات، أسماء الملفات) + حارس يمنع `toISOString` المالي.
+- **المراقبة**: شارة parity دائمة في الفوتر + تنبيه Z حي بزر «تحقق الآن» + تدقيق `sale.adopt/ledger.heal/clock.jump`.
+- البوابات: `tsc` + `lint` + `npm` **585/585** + `cargo` **62/62** + `build` + إثبات حي (lane=2/mem=1/adopted=1 + loopback حي).
+
 ## v1.9.3 (2026-11-25) — الكتالوج المثبّت P3 + عزل إقلاع المتصفح (ADR-053 P3)
 - **P3 pinned**: سكيما `v16 → v17` (`barcode NULL` شرعي + `kind PIECE/POIDS/LIBRE` + سعر/كغ المالك Q4 + `track_stock` المحايد Q3 + خانات `#1..#12` + انتهاء).
 - **Parity الممرّين**: `product_pinned/product_set_pin` (Rust) + `GET/POST /api/products/pin` (loopback) + `pin-authority` (`x-baraka-loopback`) + `#N/Q*#N` وAlt+1..9 وشريط وزن POIDS ولوحة مالك مع anti-fake.

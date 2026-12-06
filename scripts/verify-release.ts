@@ -77,7 +77,10 @@ const walk = (dir: string, out: string[] = []): string[] => {
   // production bundle (never fetched — the app runs fully offline).
   // www.w3.org is the SVG XML namespace constant (createElementNS/xmlns),
   // likewise never fetched.
-  const allowed = ['fonts.googleapis.com', 'fonts.gstatic.com', '127.0.0.1:3100', 'localhost', 'ipc.localhost', 'schema.tauri.app', 'react.dev', 'www.w3.org'];
+  // The Tauri updater feed (ADR-032) is first-party release infrastructure
+  // (latest.json + this project's releases page) — exact path allowlisted,
+  // never a whole-domain pass.
+  const allowed = ['fonts.googleapis.com', 'fonts.gstatic.com', '127.0.0.1:3100', 'localhost', 'ipc.localhost', 'schema.tauri.app', 'react.dev', 'www.w3.org', 'github.com/notoxrious34-prog/BarakaMarket/releases'];
   const bad: string[] = [];
   if (fs.existsSync(path.join(ROOT, 'dist'))) {
     for (const f of walk(path.join(ROOT, 'dist'))) {
