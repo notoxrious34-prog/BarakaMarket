@@ -5,6 +5,7 @@ import { saveStoredLicense, restoreLicenseFromSqlite, getOrCreateMachineSeed, ge
 import { ensureMachineSeed, collectMachineFacts, nativeParts, publishLicenseGate } from '../core/machine-authority';
 import { assessStoredLicense } from '../core/license-verify';
 import { fiscalDayISO } from '../core/fiscal-day';
+import { resilientSetItem, keepNewestSales } from '../core/safe-persist';
 import { fetchLaneDayFull, reconcileDaySales, type LaneSaleFull } from '../core/sales-ledger.js';
 import {
   AccountingSummary,
@@ -587,7 +588,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   /** ADR-048: per-version dismissal — the badge hides until a NEWER release. */
   const dismissUpdateBadge = (): void => {
     try {
-      if (updateAvailable) localStorage.setItem('baraka_update_dismissed', updateAvailable.version);
+      if (updateAvailable) resilientSetItem('baraka_update_dismissed', updateAvailable.version);
     } catch { /* private mode */ }
     setUpdateAvailable(null);
   };
@@ -629,7 +630,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     try {
-      if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      if (session) resilientSetItem(SESSION_KEY, JSON.stringify(session));
       else localStorage.removeItem(SESSION_KEY);
     } catch { /* private mode */ }
   }, [session]);
@@ -815,7 +816,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const origin = last ?? (knownInstall ? 'pre-1.4.2' : '?');
         void auditSessionEvent('system', 'update.install', `${origin} → ${APP_VERSION} (${shift}, silent/boot-detected)`);
       }
-      localStorage.setItem(STORAGE_KEYS.LAST_SEEN_VERSION, APP_VERSION);
+      resilientSetItem(STORAGE_KEYS.LAST_SEEN_VERSION, APP_VERSION);
     } catch { /* private mode */ }
     return () => { alive = false; };
   }, []);
@@ -843,7 +844,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = language;
-    localStorage.setItem(STORAGE_KEYS.LANG, language);
+    resilientSetItem(STORAGE_KEYS.LANG, language);
   }, [language]);
 
   // Synchronize theme class on html
@@ -855,60 +856,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       document.documentElement.classList.add('dark');
       document.documentElement.classList.remove('light');
     }
-    localStorage.setItem(STORAGE_KEYS.THEME, theme);
+    resilientSetItem(STORAGE_KEYS.THEME, theme);
   }, [theme]);
 
-  // Persist storage
+  // Persist storage — v1.9.6: every write is quota-safe (resilientSetItem
+  // never throws). The shop till died black because ONE of these threw.
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
+    resilientSetItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
   }, [products]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.CLIENTS, JSON.stringify(clients));
+    resilientSetItem(STORAGE_KEYS.CLIENTS, JSON.stringify(clients));
   }, [clients]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(suppliers));
+    resilientSetItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(suppliers));
   }, [suppliers]);
 
+  // Sales cache: newest-first hot window. On quota the oldest half is pruned
+  // and the write retried — the lane (SQLite) keeps the full ledger, so the
+  // cache may shrink but the till never dies and today re-heals at boot.
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SALES, JSON.stringify(sales));
+    resilientSetItem(STORAGE_KEYS.SALES, JSON.stringify(sales), {
+      prune: (v: string) => {
+        const arr = JSON.parse(v) as Sale[];
+        return JSON.stringify(keepNewestSales(arr, Math.max(200, Math.floor(arr.length / 2))));
+      },
+    });
   }, [sales]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.PURCHASES, JSON.stringify(purchases));
+    resilientSetItem(STORAGE_KEYS.PURCHASES, JSON.stringify(purchases));
   }, [purchases]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SETTLEMENTS, JSON.stringify(settlements));
+    resilientSetItem(STORAGE_KEYS.SETTLEMENTS, JSON.stringify(settlements));
   }, [settlements]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SUPPLIER_PAYMENTS, JSON.stringify(supplierPayments));
+    resilientSetItem(STORAGE_KEYS.SUPPLIER_PAYMENTS, JSON.stringify(supplierPayments));
   }, [supplierPayments]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
+    resilientSetItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
   }, [expenses]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.WORKERS, JSON.stringify(workers));
+    resilientSetItem(STORAGE_KEYS.WORKERS, JSON.stringify(workers));
   }, [workers]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.ADVANCES, JSON.stringify(advances));
+    resilientSetItem(STORAGE_KEYS.ADVANCES, JSON.stringify(advances));
   }, [advances]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SALARIES, JSON.stringify(salarySettlements));
+    resilientSetItem(STORAGE_KEYS.SALARIES, JSON.stringify(salarySettlements));
   }, [salarySettlements]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.HELD_CARTS, JSON.stringify(heldCarts));
+    resilientSetItem(STORAGE_KEYS.HELD_CARTS, JSON.stringify(heldCarts));
   }, [heldCarts]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.STORE, JSON.stringify(storeProfile));
+    resilientSetItem(STORAGE_KEYS.STORE, JSON.stringify(storeProfile));
   }, [storeProfile]);
 
   // TASK-MKT-001: cart draft persistence moved to CartContext with the state.
@@ -1948,7 +1958,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       for (const k of seqKeys) localStorage.removeItem(k);
       // Marker: initializers start empty instead of reseeding demo data.
-      localStorage.setItem(STORAGE_KEYS.CLEAN_START, '1');
+      resilientSetItem(STORAGE_KEYS.CLEAN_START, '1');
     } catch { /* private mode */ }
   };
 
