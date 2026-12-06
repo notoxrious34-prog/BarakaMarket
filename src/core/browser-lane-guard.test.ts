@@ -43,3 +43,22 @@ test('browser lane: reference-catalog (node:fs) stays server-side', () => {
   });
   assert.deepEqual(offenders, []);
 });
+
+/**
+ * ADR-054: every client-side calendar date is the Africa/Algiers fiscal day.
+ * UTC slicing (`toISOString().slice(0, 10|7)`) off-by-ones the books at the
+ * 00:00–01:00 edge (the 2026-12-05 gap class). The single authority is
+ * `core/fiscal-day.ts` (Intl-based, never UTC). Server lanes (src/db,
+ * server/) store ISO-Z and compare via day_bounds_utc — out of scope here.
+ */
+test('ADR-054: no UTC date slicing in client code (fiscal-day only)', () => {
+  const dirs = ['src/components', 'src/context', 'src/hooks', 'src/core'].map((d) => path.join(root, d));
+  const files = dirs.filter((d) => fs.existsSync(d)).flatMap((d) => walk(d));
+  const offenders = files.filter((f) => {
+    const rel = path.relative(root, f).replace(/\\/g, '/');
+    if (rel === 'src/core/fiscal-day.ts') return false;
+    if (rel.endsWith('.test.ts') || rel.endsWith('.test.tsx')) return false;
+    return /toISOString\(\)\.slice\(0,\s*(10|7)\)/.test(fs.readFileSync(f, 'utf8'));
+  });
+  assert.deepEqual(offenders.map((f) => path.relative(root, f)), []);
+});

@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useMemo, useState } from 'react';
 import { Pin } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { fiscalDayISO } from '../../core/fiscal-day';
 import { formatDZD } from '../../core/display';
 import { scanBeep, errorBuzz } from '../../hardware/sound';
 import { PoidsWeightModal } from './PoidsWeightModal';
@@ -35,7 +36,8 @@ export const PosPinnedTiles: React.FC<Props> = memo(function PosPinnedTiles({ vi
   const isAr = language === 'ar';
   const isOwner = session?.role === 'owner';
   const [showPinManager, setShowPinManager] = useState(false);
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  // ADR-054: pin expiry compares against the fiscal day, never UTC.
+  const today = useMemo(() => fiscalDayISO(new Date()), []);
 
   // DB overlay once per mount (lanes may be down — tiles stay on the cache).
   useEffect(() => { void refreshPins(); }, []);

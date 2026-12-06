@@ -72,6 +72,17 @@ describe('compta-kernel (C-lane)', () => {
     assert.ok(filterJournalByPeriod(j, 'month', now).length >= 5);
     assert.equal(filterJournalByPeriod(j, 'all', now).length, 5); // S2 voided out
   });
+  it('ADR-054: month filter follows the Algiers fiscal month across the UTC edge', () => {
+    // 2026-10-31T23:30Z is 2026-11-01 00:30 in Algiers — November locally.
+    const edge = { ...(base.sales[0] as object), id: 'S3', invoice_number: 'FACT-3', created_at: '2026-10-31T23:30:00.000Z' };
+    const j = buildJournalEntries({ ...base, sales: [...base.sales, edge as never] });
+    const nov1 = new Date('2026-11-01T12:00:00.000Z');
+    assert.ok(j.some(e => e.id === 'S3'), 'edge row must reach the journal');
+    assert.ok(filterJournalByPeriod(j, 'month', nov1).some(e => e.id === 'S3'), 'Algiers-November row lands in November (UTC prefix says October)');
+    assert.ok(filterJournalByPeriod(j, 'today', nov1).some(e => e.id === 'S3'), '00:30 local belongs to the new local day');
+    const nov2 = new Date('2026-11-02T12:00:00.000Z');
+    assert.ok(!filterJournalByPeriod(j, 'today', nov2).some(e => e.id === 'S3'), 'not carried into the next day');
+  });
   it('X1 (cross-audit): provisional DRAFT rows never reach the fiscal journal', () => {
     const draft = { ...(base.sales[0] as object), id: 'draft-1', invoice_number: 'DRAFT-FACT-1', is_provisional: true, status: 'COMPLETED' };
     const j = buildJournalEntries({ ...base, sales: [...base.sales, draft as never] });

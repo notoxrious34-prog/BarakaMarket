@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { fiscalDayISO } from '../../core/fiscal-day';
 import { can } from '../../core/rbac';
 import { formatDZD } from '../../core/display';
 import type { ExpenseCategory } from '../../types';
@@ -35,8 +36,8 @@ export const ExpensesWorkersView: React.FC = () => {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // expense form
-  const today = new Date().toISOString().slice(0, 10);
+  // ADR-054: expense dates are fiscal dates (journal scope), never UTC.
+  const today = fiscalDayISO(new Date());
   const [eCat, setECat] = useState<ExpenseCategory>('LOYER');
   const [eAmt, setEAmt] = useState('');
   const [eMethod, setEMethod] = useState<'ESPECES' | 'VIREMENT' | 'CHEQUE'>('ESPECES');
@@ -55,7 +56,8 @@ export const ExpensesWorkersView: React.FC = () => {
 
   // payday
   const [pWorker, setPWorker] = useState('');
-  const [pMonth, setPMonth] = useState(new Date().toISOString().slice(0, 7));
+  // ADR-054: fiscal month (Algiers), never the UTC month.
+  const [pMonth, setPMonth] = useState(fiscalDayISO(new Date()).slice(0, 7));
 
   const input = 'w-full bg-[#111722] border border-[#2b3a4f] rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500';
   const btn = 'px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors disabled:opacity-50';

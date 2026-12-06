@@ -10,6 +10,7 @@
  *              UI catalog (UI cache stays master — same doctrine as syncCatalogToNative).
  */
 import { isTauriRuntime, LOOPBACK_BASE, getLoopbackToken } from './fiscal-authority.js';
+import { fiscalDayISO } from './fiscal-day.js';
 import type { Product } from '../types/index.js';
 
 export interface PinPatch {
@@ -38,7 +39,8 @@ async function invokeNative<T>(command: string, args?: Record<string, unknown>):
 }
 
 function todayStr(d = new Date()): string {
-  return d.toISOString().slice(0, 10);
+  // ADR-054: pin expiry compares against the fiscal day, never UTC.
+  return fiscalDayISO(d);
 }
 
 /** Ordered, expiry-filtered pinned rows — native first, loopback fallback. */

@@ -129,6 +129,131 @@ pub fn sale_head(conn: &Connection, id: &str) -> Result<Value, String> {
     }
 }
 
+/// ADR-054: full day rows for reconciliation — read-only. Every sale
+/// (COMPLETED + CANCELLED) of the local day with its items, newest first.
+/// The UI adopts lane-only rows by invoice_number (idempotent, memory-only).
+pub fn sales_day_full(conn: &Connection, day: &str) -> Result<Value, String> {
+    if !valid_day(day) {
+        return Err("[fiscal] day must be YYYY-MM-DD".to_string());
+    }
+    let (wstart, wend) = day_bounds_utc(day)?;
+    let mut st = conn
+        .prepare(
+            "SELECT id, invoice_number, ticket_number, cashier_id, cashier_name,
+               client_id, client_name, client_nif, client_nis, client_rc,
+               client_ai, client_address,
+               total_ht_ct, total_tva_ct, timbre_ct, total_ttc_ct,
+               tva0_base_ct, tva0_amt_ct, tva0_ttc_ct,
+               tva9_base_ct, tva9_amt_ct, tva9_ttc_ct,
+               tva19_base_ct, tva19_amt_ct, tva19_ttc_ct,
+               payment_method, tva_enabled, timbre_enabled,
+               amount_paid_ct, amount_returned_ct, status, is_facture,
+               created_at, client_sale_id
+             FROM sales WHERE created_at >= ?1 AND created_at < ?2
+             ORDER BY created_at DESC, id DESC",
+        )
+        .map_err(|e| e.to_string())?;
+    let ids: Vec<String> = st
+        .query_map([&wstart, &wend], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    drop(st);
+    let mut arr = Vec::new();
+    for sid in ids {
+        let head = sale_head_full(conn, &sid)?;
+        let mut ist = conn
+            .prepare(
+                "SELECT product_id, barcode, name_fr, name_ar, unit_price_ct,
+                   qty_milli, unit, tva_rate, discount_bp,
+                   line_ht_ct, line_tva_ct, line_ttc_ct
+                 FROM sale_items WHERE sale_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let items = ist
+            .query_map([&sid], |r| {
+                Ok(serde_json::json!({
+                    "product_id": r.get::<_, Option<i64>>(0)?,
+                    "barcode": r.get::<_, String>(1)?,
+                    "name_fr": r.get::<_, String>(2)?,
+                    "name_ar": r.get::<_, String>(3)?,
+                    "unit_price_ct": r.get::<_, i64>(4)?,
+                    "qty_milli": r.get::<_, i64>(5)?,
+                    "unit": r.get::<_, String>(6)?,
+                    "tva_rate": r.get::<_, i64>(7)?,
+                    "discount_bp": r.get::<_, i64>(8)?,
+                    "line_ht_ct": r.get::<_, i64>(9)?,
+                    "line_tva_ct": r.get::<_, i64>(10)?,
+                    "line_ttc_ct": r.get::<_, i64>(11)?,
+                }))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut vec = Vec::new();
+        for it in items {
+            vec.push(it.map_err(|e| e.to_string())?);
+        }
+        arr.push(serde_json::json!({ "sale": head, "items": Value::Array(vec) }));
+    }
+    Ok(Value::Array(arr))
+}
+
+/// Full head of one sale (superset of sale_head: identity + fiscal flags).
+fn sale_head_full(conn: &Connection, id: &str) -> Result<Value, String> {
+    conn.query_row(
+        "SELECT id, invoice_number, ticket_number, cashier_id, cashier_name,
+           client_id, client_name, client_nif, client_nis, client_rc,
+           client_ai, client_address,
+           total_ht_ct, total_tva_ct, timbre_ct, total_ttc_ct,
+           tva0_base_ct, tva0_amt_ct, tva0_ttc_ct,
+           tva9_base_ct, tva9_amt_ct, tva9_ttc_ct,
+           tva19_base_ct, tva19_amt_ct, tva19_ttc_ct,
+           payment_method, tva_enabled, timbre_enabled,
+           amount_paid_ct, amount_returned_ct, status, is_facture,
+           created_at, client_sale_id
+         FROM sales WHERE id = ?1",
+        [id],
+        |r| {
+            Ok(serde_json::json!({
+                "id": r.get::<_, String>(0)?,
+                "invoice_number": r.get::<_, String>(1)?,
+                "ticket_number": r.get::<_, String>(2)?,
+                "cashier_id": r.get::<_, String>(3)?,
+                "cashier_name": r.get::<_, String>(4)?,
+                "client_id": r.get::<_, Option<i64>>(5)?,
+                "client_name": r.get::<_, Option<String>>(6)?,
+                "client_nif": r.get::<_, Option<String>>(7)?,
+                "client_nis": r.get::<_, Option<String>>(8)?,
+                "client_rc": r.get::<_, Option<String>>(9)?,
+                "client_ai": r.get::<_, Option<String>>(10)?,
+                "client_address": r.get::<_, Option<String>>(11)?,
+                "total_ht_ct": r.get::<_, i64>(12)?,
+                "total_tva_ct": r.get::<_, i64>(13)?,
+                "timbre_ct": r.get::<_, i64>(14)?,
+                "total_ttc_ct": r.get::<_, i64>(15)?,
+                "tva0_base_ct": r.get::<_, i64>(16)?,
+                "tva0_amt_ct": r.get::<_, i64>(17)?,
+                "tva0_ttc_ct": r.get::<_, i64>(18)?,
+                "tva9_base_ct": r.get::<_, i64>(19)?,
+                "tva9_amt_ct": r.get::<_, i64>(20)?,
+                "tva9_ttc_ct": r.get::<_, i64>(21)?,
+                "tva19_base_ct": r.get::<_, i64>(22)?,
+                "tva19_amt_ct": r.get::<_, i64>(23)?,
+                "tva19_ttc_ct": r.get::<_, i64>(24)?,
+                "payment_method": r.get::<_, String>(25)?,
+                "tva_enabled": r.get::<_, i64>(26)?,
+                "timbre_enabled": r.get::<_, i64>(27)?,
+                "amount_paid_ct": r.get::<_, i64>(28)?,
+                "amount_returned_ct": r.get::<_, i64>(29)?,
+                "status": r.get::<_, String>(30)?,
+                "is_facture": r.get::<_, i64>(31)?,
+                "created_at": r.get::<_, String>(32)?,
+                "client_sale_id": r.get::<_, Option<String>>(33)?,
+            }))
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
 /// v1.5.3 (SALES BOOK P2): governed duplicata for the installed shell —
 /// the audit row lands in the same call (actor + reason), no silent copies.
 pub fn sale_duplicata(
@@ -224,5 +349,44 @@ mod tests {
             )
             .unwrap();
         assert_eq!(n, 1);
+    }
+
+    /// ADR-054: full day rows power the reconciliation — bad day is Err,
+    /// shape is {sale, items}, CANCELLED rows are included (visible journal).
+    #[test]
+    fn sales_day_full_returns_sale_plus_items() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(SCHEMA).unwrap();
+        super::super::fiscal::migrate(&db).unwrap();
+        assert!(sales_day_full(&db, "nope").is_err());
+        assert_eq!(sales_day_full(&db, "2026-12-05").unwrap().as_array().unwrap().len(), 0);
+        db.execute(
+            "INSERT INTO sales (id, invoice_number, ticket_number, cashier_id, cashier_name,
+               total_ht_ct, total_tva_ct, timbre_ct, total_ttc_ct, payment_method,
+               amount_paid_ct, amount_returned_ct, status, created_at, client_sale_id)
+             VALUES ('s1','FACT-1','T-1','c1','Mourad',49000,0,0,49000,'ESPECES',49000,0,'COMPLETED','2026-12-05T10:00:00Z','key-1'),
+                    ('s2','FACT-2','T-2','c1','Mourad',10000,0,0,10000,'ESPECES',10000,0,'CANCELLED','2026-12-05T11:00:00Z','key-2')",
+            [],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO sale_items (sale_id, product_id, barcode, name_fr, name_ar,
+               unit_price_ct, qty_milli, unit, tva_rate, discount_bp,
+               line_ht_ct, line_tva_ct, line_ttc_ct)
+             VALUES ('s1',NULL,'','OEUF','بيض',30000,1000,'PIECE',0,0,30000,0,30000)",
+            [],
+        )
+        .unwrap();
+        let rows = sales_day_full(&db, "2026-12-05").unwrap();
+        let arr = rows.as_array().unwrap();
+        assert_eq!(arr.len(), 2);
+        // Newest first.
+        assert_eq!(arr[0]["sale"]["invoice_number"], "FACT-2");
+        assert_eq!(arr[0]["sale"]["status"], "CANCELLED");
+        assert_eq!(arr[1]["sale"]["invoice_number"], "FACT-1");
+        assert_eq!(arr[1]["sale"]["total_ttc_ct"], 49000);
+        assert_eq!(arr[1]["items"].as_array().unwrap().len(), 1);
+        assert_eq!(arr[1]["items"][0]["name_fr"], "OEUF");
+        assert_eq!(arr[1]["items"][0]["qty_milli"], 1000);
     }
 }

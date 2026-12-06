@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 
 export const DailyZReportView: React.FC = () => {
-  const { generateDailyZReport, sales, settlements, expenses, storeProfile, language, session, voidSale } = useApp();
+  const { generateDailyZReport, sales, settlements, expenses, storeProfile, language, session, voidSale, ledgerParity, verifyLedgerParity } = useApp();
   const isAr = language === 'ar';
   const canVoid = can(session?.role ?? 'cashier', 'sale.void');
   const canClose = can(session?.role ?? 'cashier', 'z.close');
@@ -302,14 +302,31 @@ export const DailyZReportView: React.FC = () => {
                 ? 'مطابق لمعايير المراقبة الجبائية للمديرية العامة للضرائب (DGI)'
                 : 'Conforme aux normes de contrôle fiscal DGI et traçabilité'}
             </p>
-            {/* P0b: lane-verified vs memory — never assert zeros as truth. */}
-            {laneCount !== null && laneCount !== zReport.sales_count && (
-              <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1 mt-1.5">
-                {isAr
-                  ? `تنبيه: الذاكرة المحلية تعرض ${zReport.sales_count} بينما الدفتر يؤكد ${laneCount} — الأرقام المعروضة غير مؤكدة بعد`
-                  : `Alerte : mémoire locale ${zReport.sales_count}, registre ${laneCount} — chiffres non confirmés`}
-              </p>
-            )}
+            {/* ADR-054: the alert reads the LIVE verifier (footer twin), not the
+                mount-once lane snapshot — the cache heals at boot, so a frozen
+                mismatch must never block the cashier with a stale warning.
+                Pre-boot fallback = mount snapshot (may be stale). */}
+            {(() => {
+              const mem = ledgerParity ? ledgerParity.todayMem : zReport.sales_count;
+              const lane = ledgerParity && !ledgerParity.lanesDown ? ledgerParity.todayLane : laneCount;
+              if (lane === null || mem === lane) return null;
+              return (
+                <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1 mt-1.5 flex items-center gap-2 flex-wrap">
+                  <span>
+                    {isAr
+                      ? `تنبيه: الذاكرة المحلية تعرض ${mem} بينما الدفتر يؤكد ${lane} — الأرقام المعروضة غير مؤكدة بعد`
+                      : `Alerte : mémoire locale ${mem}, registre ${lane} — chiffres non confirmés`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { void verifyLedgerParity(true); }}
+                    className="underline font-bold cursor-pointer hover:text-amber-100"
+                  >
+                    {isAr ? 'تحقق الآن' : 'Revérifier'}
+                  </button>
+                </p>
+              );
+            })()}
             {/* ADR-047: mandatory below-available disclosure (lane truth). */}
             {laneShort !== null && laneShort.n > 0 && (
               <p className="text-[11px] text-orange-300 bg-orange-500/10 border border-orange-500/30 rounded-lg px-2.5 py-1 mt-1.5 font-mono" dir="ltr">

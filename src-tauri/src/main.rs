@@ -373,9 +373,17 @@ fn sale_duplicata(id: String, by: String, reason: String) -> Result<serde_json::
     fiscal::sale_duplicata(&conn, &id, &by, &reason)
 }
 
+/// ADR-054: full day rows for the reconciliation (read-only, newest first).
+#[tauri::command]
+fn sales_day_full(day: String) -> Result<serde_json::Value, String> {
+    let db = provision_db()?;
+    let conn = rusqlite::Connection::open(&db).map_err(|e| e.to_string())?;
+    fiscal::sales_day_full(&conn, &day)
+}
+
 /// #003 (Phase A): day summary for the Z lane (read-only; lock lives in #004).
 #[tauri::command]
-fn daily_z(day: String) -> Result<serde_json::Value, String> {
+fn daily_z(day: String, cashier_id: Option<String>) -> Result<serde_json::Value, String> {
     let db = provision_db()?;
     let conn = rusqlite::Connection::open(&db).map_err(|e| e.to_string())?;
     fiscal::daily_z(&conn, &day)
@@ -732,6 +740,7 @@ fn main() {
             sales_book_day,
             sale_head,
             sale_duplicata,
+            sales_day_full,
             claim_create,
             claim_settle,
             claim_list,

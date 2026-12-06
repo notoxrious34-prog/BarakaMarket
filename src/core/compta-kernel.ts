@@ -262,7 +262,9 @@ export function filterJournalByPeriod(
   const today = fiscalDayISO(now);
   if (period === 'today') return entries.filter(e => fiscalDayISO(new Date(e.date)) === today);
   const month = fiscalDayISO(now).slice(0, 7);
-  return entries.filter(e => e.date.slice(0, 7) === month);
+  // ADR-054: month scope follows the Algiers fiscal day per entry (a
+  // 2026-10-31T23:30Z sale is November locally — the UTC prefix lies).
+  return entries.filter(e => fiscalDayISO(new Date(e.date)).slice(0, 7) === month);
 }
 
 /** Accountant handoff: semicolon CSV with BOM (Excel-FR friendly). */

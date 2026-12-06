@@ -2495,7 +2495,7 @@ pub fn sale_for_return(conn: &Connection, key: &str) -> Result<Value, String> {
 /// (incl. avoir_total_ct); `z` mirrors /api/z/summary (COMPLETED gross).
 /// TASK-MKT-005: sales-book domain now lives in fiscal_sales_book.rs —
 /// re-exported here so every `fiscal::…` call site is untouched.
-pub use crate::fiscal_sales_book::{sale_duplicata, sale_head, sales_book_day};
+pub use crate::fiscal_sales_book::{sale_duplicata, sale_head, sales_book_day, sales_day_full};
 
 /// #004 (Phase A): legal day close — recompute from the ledger, lock the
 /// day, chain the hash. Native twin of TS finalizeZReport (which additionally

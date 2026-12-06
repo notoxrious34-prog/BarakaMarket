@@ -376,6 +376,16 @@ export function createApp(dbPath: string): { app: express.Express; baraka: Barak
     }
   });
 
+  // ADR-054: full day rows for the reconciliation ({sale, items} each).
+  // Read-only; the UI adopts lane-only rows by invoice_number.
+  app.get('/api/sales/day/:day/full', (req, res) => {
+    try {
+      res.json(baraka.listDayFullSales(String(req.params.day ?? '')));
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+    }
+  });
+
   // v1.5.2 (SALES BOOK P2): governed duplicata — the reprint itself is
   // client-side, but every reprint lands in the audit trail (actor + reason).
   // No silent second copies, ever (Zero-Trust).

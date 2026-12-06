@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { fiscalDayISO } from '../../core/fiscal-day';
 import type { ExpenseCategory } from '../../types';
 import { tillOutcomeLabel } from '../../core/till-outcome';
 
@@ -16,7 +17,8 @@ const CATS: { v: ExpenseCategory; ar: string; fr: string }[] = [
 export const QuickExpenseModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { recordExpense, language } = useApp();
   const isAr = language === 'ar';
-  const today = new Date().toISOString().slice(0, 10);
+  // ADR-054: expense dates are fiscal dates (journal scope), never UTC.
+  const today = fiscalDayISO(new Date());
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('LOYER');
   const [method, setMethod] = useState<'ESPECES' | 'VIREMENT' | 'CHEQUE'>('ESPECES');

@@ -1,10 +1,11 @@
-import React, { createContext, useContext, useEffect, useRef, useState, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useMemo } from 'react';
 import { useCart } from './CartContext';
 import { computeHwid, collectBrowserFingerprint, validateLicense } from '../core/licensing';
 import { saveStoredLicense, restoreLicenseFromSqlite, getOrCreateMachineSeed, getInstallEpochMs, loadStoredLicense } from '../core/license-store';
 import { ensureMachineSeed, collectMachineFacts, nativeParts, publishLicenseGate } from '../core/machine-authority';
 import { assessStoredLicense } from '../core/license-verify';
 import { fiscalDayISO } from '../core/fiscal-day';
+import { fetchLaneDayFull, reconcileDaySales, type LaneSaleFull } from '../core/sales-ledger.js';
 import {
   AccountingSummary,
   Advance,
@@ -126,6 +127,17 @@ interface AppContextType {
   triggerPinnedSlot: (slot: number, qty?: number) => { success: boolean; message: string };
   /** ADR-053 P3: overlay DB pins onto the UI catalog; -1 when lanes are down. */
   refreshPins: () => Promise<number>;
+  /**
+   * ADR-054: lane-vs-cache parity. todayMem/todayLane count the fiscal day
+   * in cache vs SQLite; healed = rows adopted by the last verify; lanesDown
+   * marks a stale-unverified state (never fake-verified). Null pre-boot.
+   */
+  ledgerParity: {
+    todayMem: number; todayLane: number; healed: number;
+    lastVerifyMs: number; lanesDown: boolean;
+  } | null;
+  /** ADR-054: verify cache against the lane, adopt lane-only rows. */
+  verifyLedgerParity: (force?: boolean) => Promise<void>;
   /** ADR-004-MKT colisage: browser-lane alias/pack labels (persisted). */
   productBarcodes: ProductBarcodeAlias[];
   addProductBarcode: (alias: ProductBarcodeAlias) => void;
@@ -417,6 +429,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return [];
     }
   });
+  // ADR-054: live mirror of the cache for the lane reconciliation (the lane
+  // owns the ledger; updaters must stay pure under StrictMode double-invoke).
+  const salesRef = useRef<Sale[]>(sales);
+  salesRef.current = sales;
 
   const [purchases, setPurchases] = useState<PurchaseInvoice[]>(() => {
     try {
@@ -705,7 +721,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // T10 (ADR-033): light transactional audit. Fiscal events land in audit_log
   // with the live operator — fire-and-forget (exe: invoke audit_log;
   // token-less browser: dropped silently, the void/Z server lanes cover it).
-  const auditFiscal = (action: 'sale.commit' | 'settlement.commit' | 'sale.void', detail: string): void => {
+  const auditFiscal = (action: 'sale.commit' | 'settlement.commit' | 'sale.void' | 'sale.adopt' | 'ledger.heal', detail: string): void => {
     const actor = sessionRef.current?.username ?? 'till';
     void auditSessionEvent(actor, action, detail);
   };
@@ -718,6 +734,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cashier_name: s ? s.displayName : '—',
     };
   };
+
+  // ADR-054: the lane owns the ledger. Verify the display cache against
+  // SQLite and adopt lane-only rows (idempotent). This heals a stale
+  // localStorage and backfills the live shop after update — read-only on
+  // the lane: no writes, no renumbering, no outbox interference.
+  const [ledgerParity, setLedgerParity] = useState<{
+    todayMem: number; todayLane: number; healed: number;
+    lastVerifyMs: number; lanesDown: boolean;
+  } | null>(null);
+  const verifyInFlight = useRef(false);
+  const lastVerifyRef = useRef(0);
+  const verifyLedgerParity = useCallback(async (force = false): Promise<void> => {
+    const now = Date.now();
+    if (verifyInFlight.current) return;
+    if (!force && now - lastVerifyRef.current < 60000) return;
+    verifyInFlight.current = true;
+    try {
+      const today = fiscalDayISO(new Date(now));
+      const days = [today, fiscalDayISO(new Date(now - 86400000))];
+      const laneRows: LaneSaleFull[] = [];
+      for (const d of days) {
+        const rows = await fetchLaneDayFull(d).catch(() => null);
+        if (rows) laneRows.push(...rows);
+      }
+      if (laneRows.length === 0 && salesRef.current.length > 0) {
+        // Lanes down — mark stale, never fake-verified.
+        setLedgerParity(p => (p ? { ...p, lanesDown: true, lastVerifyMs: now } : p));
+        return;
+      }
+      const { adopted, merged } = reconcileDaySales(salesRef.current, laneRows);
+      if (adopted.length > 0) {
+        setSales(merged);
+        auditFiscal('ledger.heal', `${adopted.length} rows adopted (${adopted[0].invoice_number}…${adopted[adopted.length - 1].invoice_number})`);
+        for (const a of adopted) {
+          auditFiscal('sale.adopt', `${a.invoice_number} · ${a.total_ttc} DZD (lane→cache backfill)`);
+        }
+      }
+      const todayMem = merged.filter(s => !s.is_provisional && fiscalDayISO(new Date(s.created_at)) === today).length;
+      const todayLane = laneRows.filter(r => fiscalDayISO(new Date(r.sale.created_at)) === today).length;
+      setLedgerParity({ todayMem, todayLane, healed: adopted.length, lastVerifyMs: now, lanesDown: false });
+      lastVerifyRef.current = now;
+    } finally {
+      verifyInFlight.current = false;
+    }
+  }, []);
+
+  // ADR-054: verify once at boot (heals before the cashier acts) + on
+  // window focus (throttled 60s inside the verifier).
+  useEffect(() => {
+    void verifyLedgerParity(true);
+    const onFocus = (): void => { void verifyLedgerParity(false); };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [verifyLedgerParity]);
 
   // Gate-02 TASK 1: probe native shell / loopback once on mount.
   useEffect(() => {
@@ -949,7 +1019,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const slot = parseInt(pinMatch[2], 10);
       const qty = pinMatch[1] ? parseInt(pinMatch[1], 10) : 1;
       if (slot >= 1 && slot <= 12 && qty >= 1 && qty <= 999) {
-        const today = new Date().toISOString().slice(0, 10);
+        // ADR-054: pin expiry compares against the fiscal day, never UTC.
+        const today = fiscalDayISO(new Date());
         const pinned = products.find(
           (p) => p.pin_order === slot && (!p.pinned_until || p.pinned_until >= today),
         );
@@ -1188,6 +1259,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         for (const r of saleDone) {
           if (r.auth.invoice_number) auditFiscal('sale.commit', `${r.auth.invoice_number} (replay)`);
         }
+        // ADR-054: drain changed the ledger — re-verify the cache.
+        if (saleDone.length > 0) void verifyLedgerParity(true);
       }
       const settleDone = done.filter(d => d.kind === 'settlement');
       if (settleDone.length > 0) {
@@ -1485,6 +1558,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSales(prev => [authoritative, ...prev]);
       // T10: authoritative money leaves an audit row (actor + FACT number).
       auditFiscal('sale.commit', `${authoritative.invoice_number} · ${authoritative.total_ttc} DZD`);
+      // ADR-054: the ledger changed — re-verify the cache (adopts any row
+      // this commit path did not stamp, e.g. a lost upgrade).
+      void verifyLedgerParity(true);
       // T5 (ADR-028): Lane A auto-spool (ticket + drawer on cash) and pole
       // tendered frame — fire-and-forget; Lane B (CSS modal print) is
       // unaffected and stays the instant path.
@@ -1548,6 +1624,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     }
     auditFiscal('sale.void', `${target.invoice_number} (${why}) by ${s.username}`);
+    // ADR-054: the ledger changed — re-verify the cache.
+    void verifyLedgerParity(true);
   };
 
   const settleClientDebt = async (
@@ -2299,6 +2377,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (Number.isFinite(last) && last > 0 && now < last - 3600000) {
         setLicenseTampered(true);
       } else {
+        // ADR-054: a forward jump >36h skips fiscal days — audit it loudly
+        // (the fiscal day is built on this clock). Non-blocking: the lane
+        // stays the truth and the verifier heals the cache regardless.
+        if (Number.isFinite(last) && last > 0 && now - last > 36 * 3600000) {
+          console.warn(`[ledger] clock jumped forward ~${Math.round((now - last) / 3600000)}h — verify Z days`);
+          void auditSessionEvent('system', 'clock.jump', `clock.jump +${Math.round((now - last) / 3600000)}h`);
+        }
         localStorage.setItem(k, String(Math.max(now, Number.isFinite(last) && last > 0 ? last : 0)));
       }
     } catch { /* private mode: no ratchet */ }
@@ -2479,6 +2564,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPendingWeight,
         triggerPinnedSlot,
         refreshPins,
+        ledgerParity,
+        verifyLedgerParity,
         productBarcodes,
         addProductBarcode,
         deleteProductBarcode,

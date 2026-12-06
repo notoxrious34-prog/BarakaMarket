@@ -9,6 +9,7 @@ import { ensureMachineSeed, collectMachineFacts, nativeParts, readMetaKv, writeM
 import { validateEnvelopeKey, parseEnvelopeKey } from '../../core/license-envelope';
 import { verifyUnlock } from '../../core/license-unlock';
 import { auditSessionEvent } from '../../core/session-authority';
+import { fiscalDayISO } from '../../core/fiscal-day';
 import { APP_VERSION } from '../../core/version';
 import {
   KeyRound,
@@ -230,7 +231,7 @@ export const LicenseManagerView: React.FC = () => {
                 : (isAr ? `نسخة تجريبية — ${trial.salesRemaining} عملية / ${trial.daysRemaining} يوم` : `Essai — ${trial.salesRemaining} ventes / ${trial.daysRemaining} j`)}
             </div>
             <div className="text-[11px] text-slate-400 font-mono">
-              {showActive ? stored?.storeName : 'TRIAL 50 ventes / 14 j'} • {hardwareId}{storedV2 ? ` • ${storedV2.env.tier}${storedV2.env.exp ? ' → ' + new Date(storedV2.env.exp).toISOString().slice(0, 10) : ''}${storedV2.env.h2 ? ' +spare' : ''}` : ''}
+              {showActive ? stored?.storeName : 'TRIAL 50 ventes / 14 j'} • {hardwareId}{storedV2 ? ` • ${storedV2.env.tier}${storedV2.env.exp ? ' → ' + fiscalDayISO(new Date(storedV2.env.exp)) : ''}${storedV2.env.h2 ? ' +spare' : ''}` : ''}
             </div>
           </div>
         </div>

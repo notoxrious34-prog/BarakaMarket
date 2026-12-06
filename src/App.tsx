@@ -44,6 +44,7 @@ const MainLayout: React.FC = () => {
     updateAvailable,
     dismissUpdateBadge,
     setSettingsTabRequest,
+    ledgerParity,
   } = useApp();
   const [outboxOpen, setOutboxOpen] = useState(false);
 
@@ -173,6 +174,20 @@ const MainLayout: React.FC = () => {
             </>
           )}
           <span className="text-slate-300 dark:text-slate-600">|</span>
+          {/* ADR-054: lane-vs-cache parity — the permanent honesty signal.
+              todayMem/todayLane count the fiscal day in cache vs SQLite. */}
+          {ledgerParity && (
+            <span
+              className={`flex items-center gap-1 whitespace-nowrap font-semibold ${ledgerParity.lanesDown || ledgerParity.todayMem !== ledgerParity.todayLane ? 'text-amber-400' : 'text-emerald-400'}`}
+              data-testid="footer-ledger-parity"
+              title={language === 'ar'
+                ? `الذاكرة ${ledgerParity.todayMem} · الدفتر ${ledgerParity.todayLane} · آخر تحقق ${new Date(ledgerParity.lastVerifyMs).toLocaleTimeString()}${ledgerParity.healed > 0 ? ` · استُدرك ${ledgerParity.healed}` : ''}`
+                : `Cache ${ledgerParity.todayMem} · registre ${ledgerParity.todayLane} · vérifié à ${new Date(ledgerParity.lastVerifyMs).toLocaleTimeString()}${ledgerParity.healed > 0 ? ` · ${ledgerParity.healed} repris` : ''}`}
+            >
+              <span className="font-mono" dir="ltr">{ledgerParity.todayMem}/{ledgerParity.todayLane}</span>
+              <span className="hidden min-[1100px]:inline">{language === 'ar' ? 'سجل' : 'registre'}</span>
+            </span>
+          )}
           {/* ADR-048: silent update badge — dot + version, click deep-links to MAJ. */}
           {updateAvailable && (
             <span className="flex items-center gap-1 whitespace-nowrap" data-testid="footer-update-badge">

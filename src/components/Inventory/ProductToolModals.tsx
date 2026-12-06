@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Product, TVARate } from '../../types';
 import { auditSessionEvent } from '../../core/session-authority.js';
+import { fiscalDayISO } from '../../core/fiscal-day';
 import { preflightCsv, ParsedProductRow } from '../../core/csv-importer.js';
 import { buildStockCsv, stockCsvFilename, downloadTextFile } from '../../core/csv-exporter.js';
 import { generateA4LabelsHtml, ShelfLabelItem } from '../../core/shelf-labels.js';
@@ -336,7 +337,8 @@ export const LocalSnapshotPanel: React.FC<{
     try {
       const text = await buildLocalSnapshot(localStorage);
       const n = Object.keys(collectLocalSnapshotData(localStorage)).length;
-      downloadTextFile(`baraka-snapshot-${new Date().toISOString().slice(0, 10)}.json`, text, 'application/json');
+      // ADR-054: snapshot filename follows the fiscal day, never UTC.
+      downloadTextFile(`baraka-snapshot-${fiscalDayISO(new Date())}.json`, text, 'application/json');
       audit?.('backup.create', `local-snapshot ${n} keys`);
       setMsg(isAr ? `تم تنزيل النسخة المحلية (${n} مفتاحاً، بتكامل SHA-256)` : `Snapshot local téléchargé (${n} clés, SHA-256)`);
     } catch (e) {

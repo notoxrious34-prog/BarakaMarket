@@ -86,6 +86,33 @@ test('v1.5.2: listSalesByDay — approved return flips the AVOIR flag', () => {
   } finally { b.close(); }
 });
 
+test('ADR-054: listDayFullSales — {sale, items} newest first, bad day throws', () => {
+  const b = openBarakaDb(tmpFile('full'));
+  try {
+    b.upsertProduct(PROD);
+    b.openCashSession('Amine', 1000000);
+    const s1 = recordSale(b, null);
+    const s2 = recordSale(b, null);
+    b.voidSale(s2.id, 'test void', 'Amine');
+
+    const day = fiscalDayISO(new Date());
+    const rows = b.listDayFullSales(day);
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].sale['id'], s2.id, 'newest first');
+    assert.equal(rows[0].sale['status'], 'CANCELLED');
+    assert.equal(rows[1].sale['id'], s1.id);
+    const a = calculateLineTotalsCt(18000, 2, 9);
+    const totals = calculateSaleTotalsCt([{ tva_rate: 9 as const, ...a }], 'ESPECES') as { total_ttc_ct: number };
+    assert.equal(rows[1].sale['total_ttc_ct'], totals.total_ttc_ct);
+    const items = rows[1].items;
+    assert.equal(items.length, 1);
+    assert.equal(items[0]['name_fr'], 'LAIT');
+    assert.equal(items[0]['qty_milli'], 2000);
+    assert.deepEqual(b.listDayFullSales('2000-01-01'), []);
+    assert.throws(() => b.listDayFullSales('nope'), /YYYY-MM-DD/);
+  } finally { b.close(); }
+});
+
 test('v1.5.2 P3: filterSalesBookRows — q/cashier/pay/flag/client (pure)', async () => {
   const { filterSalesBookRows, salesBookCashiers, EMPTY_SALES_BOOK_FILTERS } =
     await import('../core/sales-book-authority.js');

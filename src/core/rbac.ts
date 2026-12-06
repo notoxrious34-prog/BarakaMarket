@@ -96,12 +96,13 @@ export type AuditAction =
   | 'login.ok' | 'login.fail' | 'login.locked' | 'logout' | 'session.lock' | 'session.unlock'
   | 'user.create' | 'user.deactivate' | 'pin.change' | 'pin.reset' | 'users.rotation_config' | 'owner.confirm'
   | 'update.check' | 'update.install'
-  | 'sale.commit' | 'settlement.commit' | 'sale.void' | 'sale.duplicata' | 'sale.negative' | 'z.close'
+  | 'sale.commit' | 'settlement.commit' | 'sale.void' | 'sale.duplicata' | 'sale.negative' | 'sale.adopt' | 'z.close'
   | 'return.create' | 'return.approve' | 'return.reject'
   | 'claim.create' | 'claim.settle'
   | 'expense.add' | 'advance.add' | 'salary.settle' | 'factory_reset'
   | 'supplier.pay' | 'profile.change' | 'stock.import' | 'stock.export' | 'backup.create' | 'backup.restore'
   | 'license.activate' | 'license.override' | 'license.unlock'
+  | 'clock.jump' | 'ledger.heal'
   | 'pin.assign' | 'pin.unpin' | 'pin.create';
 
 export interface AuditEvent {

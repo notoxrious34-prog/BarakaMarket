@@ -7,6 +7,7 @@
  * @module core/shelf-labels
  */
 import { generateEan13Svg } from './barcode-svg.js';
+import { fiscalDayISO } from './fiscal-day.js';
 
 export interface ShelfLabelItem {
   id: number;
@@ -44,7 +45,8 @@ const priceLabel = (sellPriceCt: number): string => {
  */
 export function generateA4LabelsHtml(items: ShelfLabelItem[], options?: A4LabelOptions): string {
   const store = esc(options?.storeName ?? 'BARAKA MARKET');
-  const date = esc(options?.printDate ?? new Date().toISOString().slice(0, 10));
+  // ADR-054: printed date follows the fiscal day, never UTC.
+  const date = esc(options?.printDate ?? fiscalDayISO(new Date()));
   const cards = items.map(it => {
     const svg = generateEan13Svg(it.barcode);
     const unitSuffix = it.unit === 'KG' ? ' /kg' : it.unit === 'LITRE' ? ' /L' : '';

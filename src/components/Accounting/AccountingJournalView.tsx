@@ -11,6 +11,7 @@ import {
   type StockLoss,
 } from '../../core/compta-kernel';
 import { listReturns } from '../../core/returns-authority';
+import { fiscalDayISO } from '../../core/fiscal-day';
 import { listLossesNative } from '../../core/fiscal-authority';
 import { calculateAccountingSummary } from '../../utils/accounting';
 import {
@@ -94,17 +95,18 @@ export const AccountingJournalView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `journal-scf-${filterPeriod}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `journal-scf-${filterPeriod}-${fiscalDayISO(new Date())}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  // Period-scoped flows for the margin/CA cards (snapshots stay global).
+  // ADR-054: period scope follows the Africa/Algiers fiscal day (never UTC —
+  // a 00:30 sale belongs to the new local day, not the old UTC one).
   const inPeriod = (dateStr: string) => {
     if (filterPeriod === 'all') return true;
-    const now = new Date();
-    if (filterPeriod === 'today') return dateStr.slice(0, 10) === now.toISOString().slice(0, 10);
-    return dateStr.slice(0, 7) === now.toISOString().slice(0, 7);
+    const day = fiscalDayISO(new Date(dateStr));
+    if (filterPeriod === 'today') return day === fiscalDayISO(new Date());
+    return day.slice(0, 7) === fiscalDayISO(new Date()).slice(0, 7);
   };
   const periodSummary = useMemo(
     () =>

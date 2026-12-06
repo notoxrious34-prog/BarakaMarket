@@ -13,7 +13,9 @@ import type { ProductRow } from './sqlite.js';
 import { calculateLineTotalsCt, calculateSaleTotalsCt } from '../core/fiscal.centimes.js';
 import type { SaleItemInput } from './sqlite.js';
 
-const NOON = '2026-11-25T10:00:00.000Z';
+/** Sale instant: two days ago at 10:00Z — always inside the 7-day return
+ * window (a hardcoded 2026-11-25 rotted once the calendar moved past it). */
+const NOON = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 11) + '10:00:00.000Z';
 
 function prod(over: Partial<ProductRow> & { id: number }): ProductRow {
   return {
