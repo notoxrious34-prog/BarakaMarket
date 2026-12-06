@@ -19,4 +19,7 @@ describe('fiscal-day (F2: Africa/Algiers, never UTC)', () => {
     assert.strictEqual(b.start, '2026-11-03T23:00:00.000Z');
     assert.strictEqual(b.end, '2026-11-04T23:00:00.000Z');
   });
+  it('v1.9.5: corrupt dates never throw (excluded from today, visible in all)', () => {
+    assert.strictEqual(fiscalDayISO(new Date('garbage-date')), '');
+  });
 });

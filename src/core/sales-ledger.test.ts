@@ -85,3 +85,17 @@ test('ADR-054: fingerprint detects memory/lane divergence', () => {
   const laneFp = { n: 4, ttcCt: 127500, first: 'FACT-2026-000043', last: 'FACT-2026-000046' };
   assert.notDeepEqual(memFp, laneFp);
 });
+
+test('v1.9.5: one exotic lane row never aborts the merge (skipped, counted, honest rows adopted)', () => {
+  const exotic = lane('FACT-2026-000099', 99900);
+  (exotic.items[0] as { unit: string }).unit = 'CARTON';
+  const badPay = lane('FACT-2026-000098', 10000);
+  badPay.sale.payment_method = 'VIREMENT';
+  const { adopted, merged, skipped } = reconcileDaySales([], [
+    lane('FACT-2026-000045', 5000), exotic, badPay,
+  ]);
+  assert.equal(adopted.length, 1);
+  assert.equal(adopted[0].invoice_number, 'FACT-2026-000045');
+  assert.equal(merged.length, 1);
+  assert.equal(skipped, 2);
+});

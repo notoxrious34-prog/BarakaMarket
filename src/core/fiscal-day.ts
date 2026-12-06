@@ -11,8 +11,12 @@
 /** IANA zone of the shop. Single constant — one rule, every book. */
 export const SHOP_TZ = 'Africa/Algiers';
 
-/** Local calendar day of an instant as YYYY-MM-DD. */
+/** Local calendar day of an instant as YYYY-MM-DD.
+ * v1.9.5: corrupt dates never throw (a single bad row must not black out a
+ * whole book) — returns '' so the row is excluded from day filters yet stays
+ * visible under 'all'. */
 export function fiscalDayISO(d: Date = new Date(), tz: string = SHOP_TZ): string {
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(d);

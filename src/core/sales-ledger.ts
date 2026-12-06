@@ -59,23 +59,32 @@ async function invokeNative<T>(command: string, args?: Record<string, unknown>):
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const FETCH_TIMEOUT_MS = 20000;
 
-/** Full lane rows for one fiscal day — native first, loopback fallback. */
-export async function fetchLaneDayFull(day: string): Promise<LaneSaleFull[] | null> {
+/** Full lane rows for one fiscal day — native first, loopback fallback.
+ * v1.9.5: a hung lane never stalls the boot — the fetch races a timeout and
+ * resolves null so the UI marks lanes-down instead of freezing. */
+export function fetchLaneDayFull(day: string): Promise<LaneSaleFull[] | null> {
   if (!DAY_RE.test(day)) throw new Error('[ledger] day must be YYYY-MM-DD');
-  const native = await invokeNative<LaneSaleFull[]>('sales_day_full', { day });
-  if (Array.isArray(native)) return native;
-  try {
-    const token = await getLoopbackToken();
-    const r = await fetch(`${LOOPBACK_BASE}/api/sales/day/${day}/full`, {
-      headers: token ? { 'x-baraka-loopback': token } : {},
-    });
-    if (!r.ok) return null;
-    const rows = (await r.json()) as LaneSaleFull[];
-    return Array.isArray(rows) ? rows : null;
-  } catch {
-    return null;
-  }
+  const run = (async (): Promise<LaneSaleFull[] | null> => {
+    const native = await invokeNative<LaneSaleFull[]>('sales_day_full', { day });
+    if (Array.isArray(native)) return native;
+    try {
+      const token = await getLoopbackToken();
+      const r = await fetch(`${LOOPBACK_BASE}/api/sales/day/${day}/full`, {
+        headers: token ? { 'x-baraka-loopback': token } : {},
+      });
+      if (!r.ok) return null;
+      const rows = (await r.json()) as LaneSaleFull[];
+      return Array.isArray(rows) ? rows : null;
+    } catch {
+      return null;
+    }
+  })();
+  const timeout = new Promise<null>(resolve => {
+    setTimeout(() => resolve(null), FETCH_TIMEOUT_MS);
+  });
+  return Promise.race([run, timeout]);
 }
 
 function asTvaRate(n: number): TVARate {
@@ -162,17 +171,27 @@ export function dayFingerprint(sales: Sale[]): DayFingerprint {
 
 /**
  * Merge lane truth into memory. Returns adopted rows (for audit) + merged
- * array newest-first. Idempotent: re-running adopts nothing.
+ * array newest-first + skipped count. Idempotent: re-running adopts nothing.
+ * v1.9.5: one exotic lane row (unknown unit/TVA/payment/status) is SKIPPED
+ * and counted — it never aborts the merge, and the lane stays untouched
+ * (the row heals on a later pass once mapped, never silently dropped).
  */
-export function reconcileDaySales(memory: Sale[], lane: LaneSaleFull[]): { adopted: Sale[]; merged: Sale[] } {
+export function reconcileDaySales(memory: Sale[], lane: LaneSaleFull[]): { adopted: Sale[]; merged: Sale[]; skipped: number } {
   const byInvoice = new Map(memory.map(s => [s.invoice_number, s]));
   const byId = new Map(memory.map(s => [s.id, s]));
   const adopted: Sale[] = [];
+  let skipped = 0;
   const upgraded = new Map<string, Sale>();
   for (const row of lane) {
     if (byInvoice.has(row.sale.invoice_number)) continue;
+    let sale: Sale;
+    try {
+      sale = laneRowToSale(row);
+    } catch {
+      skipped += 1;
+      continue;
+    }
     const provisional = row.sale.client_sale_id ? byId.get(row.sale.client_sale_id) : undefined;
-    const sale = laneRowToSale(row);
     if (provisional && provisional.is_provisional) {
       upgraded.set(provisional.id, sale); // lost-upgrade edge: same key, lane won
     } else if (!byId.has(row.sale.id)) {
@@ -181,5 +200,5 @@ export function reconcileDaySales(memory: Sale[], lane: LaneSaleFull[]): { adopt
   }
   const merged = memory.map(s => upgraded.get(s.id) ?? s).concat(adopted);
   merged.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id.localeCompare(a.id)));
-  return { adopted, merged };
+  return { adopted, merged, skipped };
 }

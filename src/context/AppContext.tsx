@@ -763,10 +763,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setLedgerParity(p => (p ? { ...p, lanesDown: true, lastVerifyMs: now } : p));
         return;
       }
-      const { adopted, merged } = reconcileDaySales(salesRef.current, laneRows);
+      const { adopted, merged, skipped } = reconcileDaySales(salesRef.current, laneRows);
       if (adopted.length > 0) {
         setSales(merged);
-        auditFiscal('ledger.heal', `${adopted.length} rows adopted (${adopted[0].invoice_number}…${adopted[adopted.length - 1].invoice_number})`);
+        auditFiscal('ledger.heal', `${adopted.length} rows adopted (${adopted[0].invoice_number}…${adopted[adopted.length - 1].invoice_number})${skipped > 0 ? ` · ${skipped} exotic skipped` : ''}`);
         for (const a of adopted) {
           auditFiscal('sale.adopt', `${a.invoice_number} · ${a.total_ttc} DZD (lane→cache backfill)`);
         }
