@@ -29,3 +29,4 @@ keygen-ledger.backup.jsonl
 desk-audit.log
 # Activation-desk operator token (minted beside the exe, rotate by deleting).
 .desk-token
+config.yaml
