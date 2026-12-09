@@ -202,3 +202,52 @@ export function reconcileDaySales(memory: Sale[], lane: LaneSaleFull[]): { adopt
   merged.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id.localeCompare(a.id)));
   return { adopted, merged, skipped };
 }
+
+const RANGE_SPAN_MAX = 731;
+
+/** ADR-055: range guards shared by the UI before any lane call (till guard). */
+export function validateSalesRange(from: string, to: string): { from: string; to: string } {
+  if (!DAY_RE.test(from) || !DAY_RE.test(to)) throw new Error('[ledger] range needs YYYY-MM-DD');
+  if (from > to) throw new Error('[ledger] reversed range');
+  const span = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+  if (!Number.isFinite(span) || span > RANGE_SPAN_MAX) throw new Error('[ledger] range span over 731 days');
+  return { from, to };
+}
+
+const RANGE_FETCH_TIMEOUT_MS = 30000;
+
+/** ADR-055: full lane rows over a fiscal-day range — native first, loopback
+ * fallback, null when both lanes are down (Compta falls back to memory). */
+export function fetchLaneRangeFull(from: string, to: string): Promise<LaneSaleFull[] | null> {
+  validateSalesRange(from, to);
+  const run = (async (): Promise<LaneSaleFull[] | null> => {
+    const native = await invokeNative<LaneSaleFull[]>('sales_range_full', { from, to });
+    if (Array.isArray(native)) return native;
+    try {
+      const token = await getLoopbackToken();
+      const r = await fetch(`${LOOPBACK_BASE}/api/sales/range/${from}/${to}/full`, {
+        headers: token ? { 'x-baraka-loopback': token } : {},
+      });
+      if (!r.ok) return null;
+      const rows = (await r.json()) as LaneSaleFull[];
+      return Array.isArray(rows) ? rows : null;
+    } catch {
+      return null;
+    }
+  })();
+  const timeout = new Promise<null>(resolve => {
+    setTimeout(() => resolve(null), RANGE_FETCH_TIMEOUT_MS);
+  });
+  return Promise.race([run, timeout]);
+}
+
+/**
+ * ADR-055: union lane truth with memory for finance screens. The lane wins
+ * by invoice_number (exact centimes); memory-only rows (today's unflushed,
+ * provisionals) are kept; exotic lane rows are skipped and counted.
+ * Idempotent: re-running adopts nothing new.
+ */
+export function mergeLaneSalesInto(memory: Sale[], lane: LaneSaleFull[]): { merged: Sale[]; laneAdopted: string[]; skipped: number } {
+  const { adopted, merged, skipped } = reconcileDaySales(memory, lane);
+  return { merged, laneAdopted: adopted.map(s => s.invoice_number), skipped };
+}

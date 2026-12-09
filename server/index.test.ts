@@ -702,3 +702,21 @@ test('api: v1.5.2 sales book — duplicata posts sale.duplicata audit, 404 unkno
   const row = audit.find(x => x.action === 'sale.duplicata' && x.actor === 'sb-owner');
   assert.ok(row && row.entity_id === sale.id && row.detail.includes('client perdu'), 'duplicata audit row present with reason');
 });
+
+test('ADR-055: GET /api/sales/range/:from/:to/full spans days, guards bad ranges', async () => {
+  const r = await fetch(`${base}/api/sales`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ header: { ...header, created_at: new Date().toISOString() }, items, clientSaleKey: `RANGE-${Date.now().toString(36)}` }),
+  });
+  assert.equal(r.status, 201);
+  const today = new Date().toISOString().slice(0, 10);
+  const week = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+  const full = await (await fetch(`${base}/api/sales/range/${week}/${today}/full`)).json() as { sale: { id: string }; items: unknown[] }[];
+  assert.ok(Array.isArray(full) && full.length >= 1, 'range rows present');
+  assert.ok(full.every(x => x.sale && Array.isArray(x.items)), 'shape {sale, items}');
+  const empty = await (await fetch(`${base}/api/sales/range/2000-01-01/2000-01-02/full`)).json();
+  assert.deepEqual(empty, []);
+  assert.equal((await fetch(`${base}/api/sales/range/2000-01-01/${today}/full`)).status, 400, 'over-wide span refused');
+  assert.equal((await fetch(`${base}/api/sales/range/nope/${today}/full`)).status, 400);
+  assert.equal((await fetch(`${base}/api/sales/range/${today}/2000-01-01/full`)).status, 400);
+});

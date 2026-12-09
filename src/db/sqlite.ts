@@ -749,6 +749,7 @@ export interface BarakaDb {
   /** ADR-054: full day rows for the reconciliation ({sale, items} each,
    * newest first). Read-only; the UI adopts lane-only rows by invoice. */
   listDayFullSales(day: string): { sale: Record<string, number | string | null>; items: Record<string, number | string | null>[] }[];
+  listRangeFullSales(from: string, to: string): { sale: Record<string, number | string | null>; items: Record<string, number | string | null>[] }[];
   /** v1.5.0 (RETURNS lookup): sale head + lines with APPROVED-returned and
    * remaining qty, found by UUID id OR FACT number. Null when unknown. */
   getSaleForReturn(key: string): {
@@ -2563,6 +2564,47 @@ export function openBarakaDb(dbPath: string): BarakaDb {
     listDayFullSales(day: string) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('[db] listDayFullSales needs YYYY-MM-DD');
       const { start, end } = fiscalDayBoundsUTC(day);
+      const sales = db.prepare(
+        `SELECT id, invoice_number, ticket_number, cashier_id, cashier_name,
+           client_id, client_name, client_nif, client_nis, client_rc,
+           client_ai, client_address,
+           total_ht_ct, total_tva_ct, timbre_ct, total_ttc_ct,
+           tva0_base_ct, tva0_amt_ct, tva0_ttc_ct,
+           tva9_base_ct, tva9_amt_ct, tva9_ttc_ct,
+           tva19_base_ct, tva19_amt_ct, tva19_ttc_ct,
+           payment_method, tva_enabled, timbre_enabled,
+           amount_paid_ct, amount_returned_ct, status, is_facture,
+           created_at, client_sale_id
+         FROM sales WHERE created_at >= ? AND created_at < ?
+         ORDER BY created_at DESC, id DESC`,
+      ).all(start, end) as Record<string, number | string | null>[];
+      const itemStmt = db.prepare(
+        `SELECT product_id, barcode, name_fr, name_ar, unit_price_ct,
+           qty_milli, unit, tva_rate, discount_bp,
+           line_ht_ct, line_tva_ct, line_ttc_ct
+         FROM sale_items WHERE sale_id = ? ORDER BY id ASC`,
+      );
+      return sales.map(sale => ({
+        sale,
+        items: itemStmt.all(sale.id) as Record<string, number | string | null>[],
+      }));
+    },
+
+    // ADR-055: full rows over a fiscal-day range — powers Compta read-only.
+    // Same {sale, items} shape, newest first across days. Guards mirror Rust.
+    listRangeFullSales(from: string, to: string) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+        throw new Error('[db] listRangeFullSales needs YYYY-MM-DD');
+      }
+      if (from > to) throw new Error('[db] listRangeFullSales reversed range');
+      const spanDays = Math.round(
+        (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000,
+      );
+      if (!Number.isFinite(spanDays) || spanDays > 731) {
+        throw new Error('[db] listRangeFullSales range span over 731 days');
+      }
+      const { start } = fiscalDayBoundsUTC(from);
+      const { end } = fiscalDayBoundsUTC(to);
       const sales = db.prepare(
         `SELECT id, invoice_number, ticket_number, cashier_id, cashier_name,
            client_id, client_name, client_nif, client_nis, client_rc,

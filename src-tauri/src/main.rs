@@ -381,6 +381,14 @@ fn sales_day_full(day: String) -> Result<serde_json::Value, String> {
     fiscal::sales_day_full(&conn, &day)
 }
 
+/// ADR-055: full rows over a fiscal-day range for Compta (read-only).
+#[tauri::command]
+fn sales_range_full(from: String, to: String) -> Result<serde_json::Value, String> {
+    let db = provision_db()?;
+    let conn = rusqlite::Connection::open(&db).map_err(|e| e.to_string())?;
+    fiscal::sales_range_full(&conn, &from, &to)
+}
+
 /// #003 (Phase A): day summary for the Z lane (read-only; lock lives in #004).
 #[tauri::command]
 fn daily_z(day: String, cashier_id: Option<String>) -> Result<serde_json::Value, String> {
@@ -741,6 +749,7 @@ fn main() {
             sale_head,
             sale_duplicata,
             sales_day_full,
+            sales_range_full,
             claim_create,
             claim_settle,
             claim_list,

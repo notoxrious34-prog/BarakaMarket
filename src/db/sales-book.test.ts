@@ -113,6 +113,31 @@ test('ADR-054: listDayFullSales — {sale, items} newest first, bad day throws',
   } finally { b.close(); }
 });
 
+test('ADR-055: listRangeFullSales — spans days newest-first, guards bad/reversed/wide ranges', () => {
+  const b = openBarakaDb(tmpFile('range'));
+  try {
+    b.upsertProduct(PROD);
+    b.openCashSession('Amine', 1000000);
+    const s1 = recordSale(b, null);
+    const s2 = recordSale(b, null);
+    const yesterday = new Date(Date.now() - 86400000).toISOString();
+    b.db.prepare('UPDATE sales SET created_at = ? WHERE id = ?').run(yesterday, s2.id);
+    const today = fiscalDayISO(new Date());
+    const yDay = fiscalDayISO(new Date(Date.now() - 86400000));
+
+    const rows = b.listRangeFullSales(yDay, today);
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].sale['id'], s1.id, 'newest first across days');
+    assert.equal(rows[1].sale['id'], s2.id);
+    assert.equal(rows[1].items.length, 1);
+    assert.equal(b.listRangeFullSales(today, today).length, 1);
+    assert.deepEqual(b.listRangeFullSales('2000-01-01', '2000-01-02'), []);
+    assert.throws(() => b.listRangeFullSales('nope', today), /YYYY-MM-DD/);
+    assert.throws(() => b.listRangeFullSales(today, yDay), /reversed/);
+    assert.throws(() => b.listRangeFullSales('2020-01-01', today), /span/);
+  } finally { b.close(); }
+});
+
 test('v1.5.2 P3: filterSalesBookRows — q/cashier/pay/flag/client (pure)', async () => {
   const { filterSalesBookRows, salesBookCashiers, EMPTY_SALES_BOOK_FILTERS } =
     await import('../core/sales-book-authority.js');

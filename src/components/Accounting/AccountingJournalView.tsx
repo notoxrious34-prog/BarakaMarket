@@ -12,6 +12,8 @@ import {
 } from '../../core/compta-kernel';
 import { listReturns } from '../../core/returns-authority';
 import { fiscalDayISO } from '../../core/fiscal-day';
+import { fetchLaneRangeFull, mergeLaneSalesInto, type LaneSaleFull } from '../../core/sales-ledger';
+import type { Sale } from '../../types/index';
 import { listLossesNative } from '../../core/fiscal-authority';
 import { calculateAccountingSummary } from '../../utils/accounting';
 import {
@@ -48,6 +50,14 @@ export const AccountingJournalView: React.FC = () => {
   const [retLeg, setRetLeg] = useState<SaleReturn[]>([]);
   const [lossLeg, setLossLeg] = useState<StockLoss[]>([]);
   const [legsFailed, setLegsFailed] = useState(false);
+  // ADR-055: the sales leg ALSO comes from the lane. Since v1.9.6 the memory
+  // cache is a pruned window (quota shield) — finance must not read it alone.
+  // `laneRows` holds raw lane rows; `financeSales` is the lane◁memory union
+  // (lane adds the rows memory lost, known invoices keep memory cost stamps
+  // for CAMV). When the lane is down we fall back to memory with an honest
+  // banner, never a block.
+  const [laneRows, setLaneRows] = useState<LaneSaleFull[] | null>(null);
+  const [laneDown, setLaneDown] = useState(false);
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -75,15 +85,46 @@ export const AccountingJournalView: React.FC = () => {
     return () => { alive = false; };
   }, []);
 
+  // ADR-055: pull the full sales range once per mount (730-day till-guard
+  // window ending today — covers the whole shop history). Memory stays as
+  // the fallback leg so Compta never blocks.
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const today = fiscalDayISO(new Date());
+        const from = fiscalDayISO(new Date(Date.now() - 730 * 86400000));
+        const rows = await fetchLaneRangeFull(from, today);
+        if (!alive) return;
+        if (rows === null) { setLaneDown(true); return; }
+        setLaneRows(rows);
+      } catch {
+        if (alive) setLaneDown(true);
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  // Lane◁memory union for finance (ADR-055). Lane rows restore the sales
+  // memory lost to pruning with exact centimes; today's unflushed sales +
+  // provisionals survive from memory (which also keeps cost stamps on known
+  // rows for CAMV).
+  const financeSales: Sale[] = useMemo(
+    () => (laneRows ? mergeLaneSalesInto(sales, laneRows).merged : sales),
+    [sales, laneRows]
+  );
+
   const handlePrint = () => {
     window.print();
   };
 
   // SCF journal from the tested kernel (C3/C6/C7/C9 fixed at the source).
   // Phase C: approved returns + DESTROY waste ride as AVOIR/PERTE legs.
+  // ADR-055: the sales leg is the lane◁memory union (memory alone is a
+  // pruned window since v1.9.6).
   const journalEntries = useMemo(
-    () => buildJournalEntries({ sales, purchases, settlements, supplierPayments, expenses, returns: retLeg, losses: lossLeg }),
-    [sales, purchases, settlements, supplierPayments, expenses, retLeg, lossLeg]
+    () => buildJournalEntries({ sales: financeSales, purchases, settlements, supplierPayments, expenses, returns: retLeg, losses: lossLeg }),
+    [financeSales, purchases, settlements, supplierPayments, expenses, retLeg, lossLeg]
   );
   const visibleJournal = useMemo(
     () => filterJournalByPeriod(journalEntries, filterPeriod),
@@ -111,7 +152,7 @@ export const AccountingJournalView: React.FC = () => {
   const periodSummary = useMemo(
     () =>
       calculateAccountingSummary(
-        sales.filter(s => inPeriod(s.created_at)),
+        financeSales.filter(s => inPeriod(s.created_at)),
         purchases.filter(p => inPeriod(p.date)),
         products,
         clients,
@@ -121,7 +162,7 @@ export const AccountingJournalView: React.FC = () => {
         expenses.filter(e => inPeriod(e.date))
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sales, purchases, products, clients, suppliers, settlements, supplierPayments, expenses, filterPeriod]
+    [financeSales, purchases, products, clients, suppliers, settlements, supplierPayments, expenses, filterPeriod]
   );
 
   const periodLabel = filterPeriod === 'all'
@@ -198,6 +239,14 @@ export const AccountingJournalView: React.FC = () => {
 
       {/* Printable SCF synthesis (C10-fix: window.print() now has a target). */}
       <div id="printable-compta">
+      {/* ADR-055: lane-down banner — finance falls back to memory, stated. */}
+      {laneDown && (
+        <div className="mb-4 px-4 py-2 rounded-xl border border-amber-700 bg-amber-950/40 text-amber-300 text-xs font-bold">
+          {isAr
+            ? 'الدفتر غير reachable — الأرقام من ذاكرة الجلسة (قد تكون ناقصة بعد التقليم)'
+            : 'Registre injoignable — chiffres de la mémoire session (fenêtre partielle)'}
+        </div>
+      )}
       {/* Phase C: legs-failure banner — reversals missing is stated, never silent. */}
       {legsFailed && (
         <div className="mb-4 px-4 py-2 rounded-xl border border-amber-700 bg-amber-950/40 text-amber-300 text-xs font-bold">

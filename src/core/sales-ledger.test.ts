@@ -7,7 +7,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  laneRowToSale, reconcileDaySales, dayFingerprint, type LaneSaleFull,
+  laneRowToSale, reconcileDaySales, dayFingerprint, mergeLaneSalesInto,
+  validateSalesRange, type LaneSaleFull,
 } from './sales-ledger.js';
 import type { Sale } from '../types/index.js';
 
@@ -98,4 +99,30 @@ test('v1.9.5: one exotic lane row never aborts the merge (skipped, counted, hone
   assert.equal(adopted[0].invoice_number, 'FACT-2026-000045');
   assert.equal(merged.length, 1);
   assert.equal(skipped, 2);
+});
+
+test('ADR-055: mergeLaneSalesInto unions lane+memory (missing adopted, known keep memory cost stamps)', () => {
+  const memory = [mem('FACT-2026-000043'), mem('FACT-2026-000044')];
+  const prov = mem('DRAFT-1');
+  (prov as { is_provisional?: boolean }).is_provisional = true;
+  delete (prov as { invoice_number?: string }).invoice_number;
+  // Same invoice in lane with different centimes: memory wins on conflict
+  // (it carries the unit_cost_ht stamp for CAMV); the lane only adds rows
+  // memory lost (the pruned window) — exact centimes restored.
+  const laneRows = [lane('FACT-2026-000044', 78500), lane('FACT-2026-000045', 5000)];
+  const { merged, laneAdopted, skipped } = mergeLaneSalesInto([...memory, prov], laneRows);
+  assert.equal(merged.length, 4, '2 known + 1 adopted + 1 provisional');
+  assert.deepEqual(laneAdopted, ['FACT-2026-000045']);
+  assert.equal(skipped, 0);
+  const known = merged.find(s => s.invoice_number === 'FACT-2026-000044');
+  assert.equal(known?.total_ttc, 500, 'known invoice keeps memory row');
+  assert.ok(merged.some(s => s.is_provisional), 'provisional kept');
+});
+
+test('ADR-055: validateSalesRange guards bad/reversed/over-wide ranges', () => {
+  assert.throws(() => validateSalesRange('nope', '2026-12-09'), /YYYY-MM-DD/);
+  assert.throws(() => validateSalesRange('2026-12-09', '2026-12-08'), /reversed/);
+  assert.throws(() => validateSalesRange('2020-01-01', '2026-12-09'), /span/);
+  const ok = validateSalesRange('2026-12-01', '2026-12-09');
+  assert.deepEqual(ok, { from: '2026-12-01', to: '2026-12-09' });
 });

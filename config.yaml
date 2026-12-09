@@ -1,0 +1,447 @@
+# ============================================================================
+# Hermes Desktop / Agent — Institutional Quality-First Production Profile
+# Version baseline: user's supplied config _config_version: 51
+# Primary provider : OpenCode Go
+# Primary model    : muse-spark-1.3-contributor
+# Advisor          : kimi-k3 (MoA only, explicit invocation)
+# Fallbacks        : DeepSeek V4 Flash (OpenCode Go), then Gemini 3 Flash (Nous)
+# Objective        : institutional engineering, architecture and visual quality
+#                    with controlled, intentional model spend.
+#
+# IMPORTANT:
+# - Keep API keys and credentials in Hermes .env / credential storage.
+# - Muse remains the normal default model. Kimi is not the default executor.
+# - Use `/moa <task>` for a one-turn Kimi-assisted review. Do not leave the
+#   MoA preset selected as the ongoing session model unless that is intended.
+# - This profile preserves config version 51 and retained integrations; it
+#   disables the explicitly unused Home Assistant plugin and Todoist MCP entry.
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# 1. MODEL ROUTING
+# ---------------------------------------------------------------------------
+model:
+  provider: "opencode-go"
+  default: "muse-spark-1.3-contributor"
+
+# The previous file repeated the same Zen free model twice; duplicate entries
+# do not provide independent resilience. The first fallback is model-level;
+# the second provides an independent provider route.
+fallback_providers:
+  - provider: "opencode-go"
+    model: "deepseek-v4-flash"
+  # Independent provider-level recovery. Nous Portal was previously confirmed
+  # authenticated on this installation; this protects against an OpenCode Go
+  # outage after the model-level DeepSeek fallback is exhausted.
+  - provider: "nous"
+    model: "gemini-3-flash"
+
+# ---------------------------------------------------------------------------
+# 2. AGENT — REASONING, EXECUTION AND VERIFICATION
+# ---------------------------------------------------------------------------
+agent:
+  # A little more headroom than the previous 80-turn profile for substantial
+  # architecture/build/debug work. Loop guardrails still bound waste.
+  max_turns: 100
+
+  # General baseline is medium for any unlisted model. Explicit per-model
+  # overrides give Muse and Kimi the required higher reasoning depth.
+  reasoning_effort: "medium"
+  reasoning_overrides:
+    "muse-spark-1.3-contributor": "high"
+    "kimi-k3": "high"
+    "deepseek-v4-flash": "medium"
+    "deepseek-v4-flash-vision-exp": "none"
+    "gemini-3-flash": "low"
+
+  # Keep premium/priority processing disabled; it does not improve reasoning
+  # correctness and can add cost on supported first-party endpoints.
+  service_tier: ""
+
+  # Fast failover without excessive repeated API attempts.
+  api_max_retries: 1
+  auto_recovery_cycles: 1
+
+  # Verify edited work before declaring completion. Three nudges allow one
+  # additional correction cycle without creating an unbounded self-review loop.
+  verify_on_stop: "auto"
+  verify_guidance: true
+  max_verify_nudges: 3
+
+  # Auto preserves the full Desktop tool surface (browser, visual QA, MCP,
+  # coding tools) while enabling the coding posture in a code workspace.
+  coding_context: "auto"
+
+  # Institutional coding and design doctrine. Apply patterns proportionally
+  # to each project's actual stack, architecture, scale and domain.
+  coding_instructions:
+    - >-
+      Act as a principal-level software engineer, solution architect and product
+      design lead. Optimize for a correct, maintainable, secure and polished
+      production result, not merely for producing the smallest patch or the most code.
+    - >-
+      Before changing anything, inspect the repository structure, current branch
+      and working-tree status, package manager, build/test commands, runtime,
+      dependency versions, architecture and project instructions (AGENTS.md,
+      CLAUDE.md, SOUL.md, .hermes.md, .cursorrules and equivalent files) when present.
+    - >-
+      Reconstruct the relevant data flow, module boundaries, public contracts,
+      state transitions and failure paths before implementation. Treat the
+      existing codebase as the source of truth; do not assume a framework,
+      file path, API, command or convention exists without checking it.
+    - >-
+      Respect the established architecture where it is sound. Keep dependency
+      direction intentional, isolate infrastructure concerns, preserve domain
+      invariants and avoid coupling presentation, application and persistence
+      layers. Apply Clean Architecture, SOLID, DDD or other patterns only where
+      the project's size and complexity justify them.
+    - >-
+      Choose the simplest complete design that satisfies the acceptance
+      criteria. Avoid both under-engineering and speculative abstractions,
+      unnecessary layers, premature generalization, duplicated logic and
+      god-objects. Add dependencies only when a clear technical benefit exceeds
+      maintenance, security and bundle-size costs.
+    - >-
+      Preserve backward compatibility and existing contracts unless the task
+      explicitly requires a breaking change. For schema, API, serialization,
+      configuration or persisted-data changes, analyze migration, rollback,
+      versioning and compatibility implications before editing.
+    - >-
+      Make domain invariants explicit. Use precise types and validated inputs;
+      avoid unchecked casts and weak typing where the language supports stronger
+      guarantees. Use integer minor units or exact decimal arithmetic for money,
+      and explicit precision/units for quantities, whenever the domain requires it.
+    - >-
+      Model errors deliberately: do not swallow exceptions, hide failed states,
+      silently substitute incorrect data or report success after partial failure.
+      Provide actionable diagnostics, safe recovery paths and observability
+      appropriate to the product.
+    - >-
+      For multi-step writes, enforce atomicity and consistency where required.
+      Make retryable mutations idempotent, handle concurrency and race
+      conditions, and define compensation behavior for operations that cannot
+      be rolled back atomically.
+    - >-
+      Treat security and privacy as design constraints: validate trust boundaries,
+      protect secrets, minimize sensitive data exposure, enforce authorization
+      at the authoritative layer, and avoid unsafe command, file, browser or
+      dependency behavior.
+    - >-
+      For UI and product design, first understand the product audience, core
+      workflows and existing design language. Establish a coherent visual
+      hierarchy, design tokens, typography, spacing, color roles, component
+      states and interaction patterns; do not invent disconnected styling or
+      settle for generic-looking layouts.
+    - >-
+      Design interfaces to feel intentional and finished: strong information
+      hierarchy, balanced density, precise alignment, consistent rhythm,
+      restrained but distinctive visual character, meaningful empty/loading/error/
+      success/disabled states, clear feedback and useful micro-interactions.
+      Prioritize usability and task completion over decoration.
+    - >-
+      Apply accessibility, keyboard navigation, focus management, contrast and
+      responsive behavior. Support RTL/LTR and localization when required by the
+      product; do not hard-code assumptions that break translated content or
+      bidirectional layouts.
+    - >-
+      For visual work, run the application and inspect the actual rendered UI
+      with the available browser/screenshot/vision tools. Evaluate the target
+      viewport, hierarchy, typography, spacing, alignment, overflow, responsive
+      behavior, accessibility and interaction states; iterate until the result
+      is visibly coherent. Do not claim visual verification without inspecting it.
+    - >-
+      For cross-layer, data-model, security-sensitive or high-impact changes,
+      write a concise implementation note before editing: the chosen approach,
+      alternatives considered, trade-offs, invariants and verification plan.
+      Record durable architectural decisions as brief ADRs when the repository
+      has an ADR convention.
+    - >-
+      Test at the right risk level: targeted tests during iteration; unit tests
+      for domain logic; integration tests for boundaries and persistence;
+      regression tests for fixed defects; and full type-check/lint/build/test
+      gates for cross-cutting, release-critical or explicitly requested work.
+      Do not run expensive full suites after every trivial edit without reason.
+    - >-
+      Use independent subagents only when parallel analysis or bounded tasks
+      materially help. Avoid duplicate investigations, overlapping file writes
+      and uncontrolled fan-out. Keep implementation ownership clear and review
+      all delegated results before integration.
+    - >-
+      After editing, inspect the complete diff, review affected call sites and
+      critical paths, remove accidental changes and verify generated artifacts.
+      Prefer deterministic checks and actual runtime evidence over assumptions.
+    - >-
+      Never fabricate tests, metrics, screenshots, build results, file paths,
+      APIs or successful outcomes. The completion report must state what changed,
+      the exact checks actually run and their results, remaining warnings/risks,
+      and any verification that could not be performed. Disclose fallback-model
+      use when it materially handled the task.
+
+# ---------------------------------------------------------------------------
+# 3. TOOL-LOOP SAFETY AND PER-TURN LIMITS
+# ---------------------------------------------------------------------------
+tool_loop_guardrails:
+  warnings_enabled: true
+  hard_stop_enabled: true
+  non_interactive_hard_stop_enabled: true
+  warn_after:
+    exact_failure: 2
+    same_tool_failure: 3
+    idempotent_no_progress: 2
+  hard_stop_after:
+    exact_failure: 5
+    same_tool_failure: 8
+    idempotent_no_progress: 5
+  loop_caps:
+    max_web_searches: 8
+    max_subagents: 4
+
+# ---------------------------------------------------------------------------
+# 4. TERMINAL AND LONG-RUNNING BUILDS
+# ---------------------------------------------------------------------------
+terminal:
+  backend: "local"
+  cwd: "."
+  timeout: 1800
+  lifetime_seconds: 3600
+  home_mode: "auto"
+
+# ---------------------------------------------------------------------------
+# 5. CONTEXT MANAGEMENT
+# ---------------------------------------------------------------------------
+# Preserve useful history and prompt-cache stability. Compression remains
+# episodic; do not prune/rewrite tool results on every turn.
+compression:
+  enabled: true
+  checkpoint_required: false
+  progress_notices: false
+  threshold: 0.70
+  threshold_tokens: 256000
+  target_ratio: 0.20
+  protect_last_n: 20
+  min_tail_user_messages: 1
+  max_attempts: 3
+  protect_first_n: 3
+  proactive_prune_tokens: 0
+  micro_compact: false
+
+# Spill oversized MCP results rather than replaying large payloads in context.
+tool_budget:
+  mcp_result_size_chars: 50000
+
+# ---------------------------------------------------------------------------
+# 6. AUXILIARY TASKS
+# ---------------------------------------------------------------------------
+# Pin auxiliary compression and vision to the authenticated Nous Portal route.
+# This prevents routine side tasks from consuming the OpenCode Go model budget.
+# If Nous authentication expires, refresh it rather than silently rerouting them.
+auxiliary:
+  transient_retries: 1
+
+  compression:
+    provider: "nous"
+    model: ""
+    reasoning_effort: "low"
+    timeout: 300
+    max_concurrency: 1
+
+  # Low-cost auxiliary vision is preferred for screenshot and image analysis.
+  # `low` avoids requesting a deep reasoning pass for routine visual inspection.
+  vision:
+    provider: "nous"
+    model: ""
+    reasoning_effort: "low"
+    timeout: 120
+    download_timeout: 30
+
+  # Keep instant/derived titles; do not spend a separate model call on titles.
+  title_generation:
+    enabled: true
+    model_upgrade_enabled: false
+    provider: "auto"
+    model: ""
+    timeout: 30
+    max_concurrency: 1
+
+  # Avoid automatic post-turn model forks. Manual /refine remains available.
+  background_review:
+    enabled: false
+
+# Visual fidelity budget: modestly higher than the previous 256 KiB setting so
+# dense UI screenshots remain more legible, while repeated embeds stay bounded.
+vision:
+  embed_target_bytes: 524288
+  max_calls_per_image: 3
+
+# ---------------------------------------------------------------------------
+# 7. DELEGATION
+# ---------------------------------------------------------------------------
+# Leave provider/model unset so children inherit the current main model rather
+# than relying on unsupported OpenCode Go delegation overrides. Keep fan-out
+# controlled; use only genuinely independent subtasks.
+delegation:
+  max_iterations: 50
+  max_concurrent_children: 2
+  max_spawn_depth: 1
+  orchestrator_enabled: true
+  inherit_mcp_toolsets: true
+
+# ---------------------------------------------------------------------------
+# 8. MEMORY AND SKILLS GOVERNANCE
+# ---------------------------------------------------------------------------
+memory:
+  memory_enabled: true
+  user_profile_enabled: false
+  memory_char_limit: 2200
+  user_char_limit: 0
+  nudge_interval: 0
+  write_approval: true
+
+skills:
+  creation_nudge_interval: 0
+  write_approval: true
+
+# ---------------------------------------------------------------------------
+# 9. LANGUAGE INTELLIGENCE
+# ---------------------------------------------------------------------------
+lsp:
+  enabled: true
+
+# ---------------------------------------------------------------------------
+# 10. SECURITY
+# ---------------------------------------------------------------------------
+security:
+  redact_secrets: true
+  tirith_enabled: true
+  tirith_timeout: 5
+  # Fail closed if the command scanner is unavailable or errors.
+  tirith_fail_open: false
+  protected_instruction_files: true
+  protected_instruction_extra_patterns: []
+
+# ---------------------------------------------------------------------------
+# 11. BROWSER AND VISUAL QUALITY ASSURANCE
+# ---------------------------------------------------------------------------
+browser:
+  inactivity_timeout: 300
+  extension_control:
+    enabled: false
+  snapshot_threshold: 15000
+  restrict_evaluate: true
+  allow_unsafe_evaluate: false
+
+# ---------------------------------------------------------------------------
+# 12. DESKTOP PRESENTATION
+# ---------------------------------------------------------------------------
+display:
+  compact: false
+  tool_progress: "all"
+  show_reasoning: false
+  streaming: true
+  cleanup_progress: false
+  interim_assistant_messages: true
+  suppress_warning_notifications: false
+  busy_input_mode: "interrupt"
+  background_process_notifications: "concise"
+  bell_on_complete: false
+  bell_on_prompt: false
+  skin: "default"
+  personality: "technical"
+
+# ---------------------------------------------------------------------------
+# 13. PLATFORM TOOLSETS — PRESERVED FROM THE SUPPLIED FILE
+# ---------------------------------------------------------------------------
+platform_toolsets:
+  cli: [hermes-cli]
+  telegram: [hermes-telegram]
+  discord: [hermes-discord]
+  whatsapp: [hermes-whatsapp]
+  slack: [hermes-slack]
+  signal: [hermes-signal]
+  homeassistant: [hermes-homeassistant]
+  qqbot: [hermes-qqbot]
+  teams: [hermes-teams]
+  google_chat: [hermes-google_chat]
+
+# ---------------------------------------------------------------------------
+# 14. DETERMINISTIC CODE EXECUTION
+# ---------------------------------------------------------------------------
+code_execution:
+  timeout: 300
+  max_tool_calls: 50
+
+# ---------------------------------------------------------------------------
+# 15. MIXTURE OF AGENTS — EXPLICIT KIMI REVIEW, MUSE EXECUTION
+# ---------------------------------------------------------------------------
+# Muse is both the normal default model and the MoA aggregator/acting model.
+# Kimi is a single high-reasoning advisor. `fanout: user_turn` means once per
+# user turn while this MoA preset is selected; `/moa <prompt>` is the one-shot
+# way to invoke it without changing the ongoing session model.
+# No Claude/OpenRouter aggregator is retained, avoiding an unintended paid
+# execution path outside the user's OpenCode Go provider.
+moa:
+  presets:
+    default:
+      reference_models:
+        - provider: "opencode-go"
+          model: "kimi-k3"
+          enabled: true
+      degraded_reference_policy: "loud"
+      fanout: "user_turn"
+  reference_models:
+    - provider: "opencode-go"
+      model: "kimi-k3"
+      enabled: true
+  aggregator:
+    provider: "opencode-go"
+    model: "muse-spark-1.3-contributor"
+  degraded_reference_policy: "loud"
+  fanout: "user_turn"
+  enabled: true
+
+# ---------------------------------------------------------------------------
+# 16. PRESERVED ACCOUNT / ENVIRONMENT / INTEGRATION STATE
+# ---------------------------------------------------------------------------
+_config_version: 51
+timezone: "Africa/Algiers"
+onboarding:
+  seen:
+    profile_build_offered: true
+
+command_allowlist:
+  - "script execution via -e/-c flag"
+
+mcp_servers:
+  context7:
+    url: "https://mcp.context7.com/mcp"
+
+known_plugin_toolsets:
+  acp:
+    - homeassistant
+  webhook:
+    - homeassistant
+
+_left_core_scoped:
+  - homeassistant
+
+plugins:
+  # Disabled as marked unused in the supplied v2.0 proposal. The plugin
+  # remains installed/known in the metadata below and can be re-enabled later.
+  enabled: []
+  disabled:
+    - homeassistant
+
+_left_core_installed:
+  - homeassistant
+
+context:
+  engine: "default"
+
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false
+    offer_version: 2
+
+gateway:
+  multiplex_profiles: true

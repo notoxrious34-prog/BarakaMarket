@@ -6,7 +6,20 @@
 use rusqlite::Connection;
 use serde_json::Value;
 
-use super::fiscal::{day_bounds_utc, valid_day};
+use super::fiscal::{day_bounds_utc, days_from_civil, valid_day};
+
+fn parse_ymd(day: &str) -> Result<(i64, i64, i64), String> {
+    if !valid_day(day) {
+        return Err("[fiscal] day must be YYYY-MM-DD".to_string());
+    }
+    let y: i64 = day.get(0..4).ok_or("[fiscal] bad day")?.parse().map_err(|_| "[fiscal] bad day")?;
+    let m: i64 = day.get(5..7).ok_or("[fiscal] bad day")?.parse().map_err(|_| "[fiscal] bad day")?;
+    let d: i64 = day.get(8..10).ok_or("[fiscal] bad day")?.parse().map_err(|_| "[fiscal] bad day")?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return Err("[fiscal] bad day".to_string());
+    }
+    Ok((y, m, d))
+}
 
 pub fn sales_book_day(conn: &Connection, day: &str) -> Result<Value, String> {
     if !valid_day(day) {
@@ -254,6 +267,72 @@ fn sale_head_full(conn: &Connection, id: &str) -> Result<Value, String> {
     .map_err(|e| e.to_string())
 }
 
+/// ADR-055: full rows over a fiscal-day RANGE — powers Compta (the memory
+/// cache is a pruned window since v1.9.6, so finance reads the lane).
+/// Same {sale, items} shape as sales_day_full, newest first across days.
+/// Read-only. Guards: bad days, reversed range, span over 731 days.
+pub fn sales_range_full(conn: &Connection, from: &str, to: &str) -> Result<Value, String> {
+    let (fy, fm, fd) = parse_ymd(from)?;
+    let (ty, tm, td) = parse_ymd(to)?;
+    let span = days_from_civil(ty, tm, td) - days_from_civil(fy, fm, fd);
+    if span < 0 {
+        return Err("[fiscal] reversed range".to_string());
+    }
+    if span > 731 {
+        return Err("[fiscal] range span over 731 days".to_string());
+    }
+    let (wstart, _) = day_bounds_utc(from)?;
+    let (_, wend) = day_bounds_utc(to)?;
+    let mut st = conn
+        .prepare(
+            "SELECT id FROM sales WHERE created_at >= ?1 AND created_at < ?2
+             ORDER BY created_at DESC, id DESC",
+        )
+        .map_err(|e| e.to_string())?;
+    let ids: Vec<String> = st
+        .query_map([&wstart, &wend], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    drop(st);
+    let mut arr = Vec::new();
+    for sid in ids {
+        let head = sale_head_full(conn, &sid)?;
+        let mut ist = conn
+            .prepare(
+                "SELECT product_id, barcode, name_fr, name_ar, unit_price_ct,
+                   qty_milli, unit, tva_rate, discount_bp,
+                   line_ht_ct, line_tva_ct, line_ttc_ct
+                 FROM sale_items WHERE sale_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let items = ist
+            .query_map([&sid], |r| {
+                Ok(serde_json::json!({
+                    "product_id": r.get::<_, Option<i64>>(0)?,
+                    "barcode": r.get::<_, String>(1)?,
+                    "name_fr": r.get::<_, String>(2)?,
+                    "name_ar": r.get::<_, String>(3)?,
+                    "unit_price_ct": r.get::<_, i64>(4)?,
+                    "qty_milli": r.get::<_, i64>(5)?,
+                    "unit": r.get::<_, String>(6)?,
+                    "tva_rate": r.get::<_, i64>(7)?,
+                    "discount_bp": r.get::<_, i64>(8)?,
+                    "line_ht_ct": r.get::<_, i64>(9)?,
+                    "line_tva_ct": r.get::<_, i64>(10)?,
+                    "line_ttc_ct": r.get::<_, i64>(11)?,
+                }))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut vec = Vec::new();
+        for it in items {
+            vec.push(it.map_err(|e| e.to_string())?);
+        }
+        arr.push(serde_json::json!({ "sale": head, "items": Value::Array(vec) }));
+    }
+    Ok(Value::Array(arr))
+}
+
 /// v1.5.3 (SALES BOOK P2): governed duplicata for the installed shell —
 /// the audit row lands in the same call (actor + reason), no silent copies.
 pub fn sale_duplicata(
@@ -388,5 +467,33 @@ mod tests {
         assert_eq!(arr[1]["items"].as_array().unwrap().len(), 1);
         assert_eq!(arr[1]["items"][0]["name_fr"], "OEUF");
         assert_eq!(arr[1]["items"][0]["qty_milli"], 1000);
+    }
+
+    /// ADR-055: range rows power Compta — same shape as day_full, newest
+    /// first across days; bad/reversed/over-wide ranges are Err (till guard).
+    #[test]
+    fn sales_range_full_spans_days_newest_first() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(SCHEMA).unwrap();
+        super::super::fiscal::migrate(&db).unwrap();
+        assert!(sales_range_full(&db, "nope", "2026-12-06").is_err());
+        assert!(sales_range_full(&db, "2026-12-06", "2026-12-05").is_err());
+        assert!(sales_range_full(&db, "2020-01-01", "2026-12-06").is_err());
+        db.execute(
+            "INSERT INTO sales (id, invoice_number, ticket_number, cashier_id, cashier_name,
+               total_ht_ct, total_tva_ct, timbre_ct, total_ttc_ct, payment_method,
+               amount_paid_ct, amount_returned_ct, status, created_at, client_sale_id)
+             VALUES ('s1','FACT-1','T-1','c1','Mourad',49000,0,0,49000,'ESPECES',49000,0,'COMPLETED','2026-12-05T10:00:00Z','key-1'),
+                    ('s2','FACT-2','T-2','c1','Mourad',10000,0,0,10000,'ESPECES',10000,0,'COMPLETED','2026-12-06T10:00:00Z','key-2')",
+            [],
+        )
+        .unwrap();
+        let arr = sales_range_full(&db, "2026-12-05", "2026-12-06").unwrap();
+        let arr = arr.as_array().unwrap();
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[0]["sale"]["invoice_number"], "FACT-2");
+        assert_eq!(arr[1]["sale"]["invoice_number"], "FACT-1");
+        assert_eq!(sales_range_full(&db, "2026-12-06", "2026-12-06").unwrap().as_array().unwrap().len(), 1);
+        assert_eq!(sales_range_full(&db, "2020-01-01", "2020-01-02").unwrap().as_array().unwrap().len(), 0);
     }
 }

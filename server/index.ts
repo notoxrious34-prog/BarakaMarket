@@ -386,6 +386,15 @@ export function createApp(dbPath: string): { app: express.Express; baraka: Barak
     }
   });
 
+  // ADR-055: full rows over a fiscal-day range for Compta (read-only).
+  app.get('/api/sales/range/:from/:to/full', (req, res) => {
+    try {
+      res.json(baraka.listRangeFullSales(String(req.params.from ?? ''), String(req.params.to ?? '')));
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+    }
+  });
+
   // v1.5.2 (SALES BOOK P2): governed duplicata — the reprint itself is
   // client-side, but every reprint lands in the audit trail (actor + reason).
   // No silent second copies, ever (Zero-Trust).
