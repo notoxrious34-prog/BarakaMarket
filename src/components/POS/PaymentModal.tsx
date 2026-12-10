@@ -7,6 +7,7 @@ import { formatDZD } from '../../core/display';
 import { formatDZDFromCentimes, dzdToCentimes } from '../../core/money';
 import { calculateCashChange, smartCashPresetsCt } from '../../core/fiscal.centimes';
 import { resolveAction } from '../../core/shortcuts';
+import { cockpitKeyVerdict } from '../../core/pay-keys';
 import { touchAmountKey } from '../../core/touch-amount';
 import { Key, KeyPad } from '../ui/KeyPad';
 import { cashChime } from '../../hardware/sound';
@@ -135,7 +136,27 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ onClose }) => {
   useEffect(() => {
     if (hudChangeCt !== null) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      const inInput = (e.target as HTMLElement).tagName === 'INPUT';
+      // P2-debt (pay-digit): the verdict owns every keystroke — fields keep
+      // their typing (even against remapped lane keys), Escape/Enter keep
+      // their structural jobs, lane presets fire only outside fields.
+      const tag = (e.target as HTMLElement).tagName;
+      const verdict = cockpitKeyVerdict({
+        key: e.key,
+        tag,
+        tenderFocused: document.activeElement === tenderInputRef.current,
+        laneMatched: resolveAction(e, localStorage, 'pay') !== null,
+        withModifier: e.ctrlKey || e.altKey || e.metaKey,
+      });
+      if (verdict === 'close') {
+        e.preventDefault(); e.stopPropagation(); onClose(); return;
+      }
+      if (verdict === 'validate') {
+        const c = calculateCashChange(totalTtcCt, amountPaidInput.trim() === '' ? totalTtcCt : dzdToCentimes(parseFloat(amountPaidInput) || 0));
+        if (!c.isValid && paymentMethod === 'ESPECES') return;
+        e.preventDefault(); e.stopPropagation();
+        void handleValidate(); return;
+      }
+      if (verdict === 'field') return; // the field owns this keystroke — hands off
       const payAction = resolveAction(e, localStorage, 'pay');
       if (payAction === 'pay.exact') {
         e.preventDefault(); e.stopPropagation(); setExact(); return;
@@ -158,7 +179,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ onClose }) => {
         e.preventDefault(); e.stopPropagation();
         void handleValidate(); return;
       }
-      if (!inInput && (e.key === '2' || e.key === '3')) {
+      // Structural 2/3 (method switch) — reachable only outside fields:
+      // verdict 'field' returned early above, so typing 2/3 types.
+      if (e.key === '2' || e.key === '3') {
         if (e.key === '2') setPaymentMethod('DAHABIYA');
         if (e.key === '3') setPaymentMethod('CREDIT');
       }
@@ -340,7 +363,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ onClose }) => {
                     <Key key={k} onPress={() => setAmountPaidInput(v => touchAmountKey(v, k))} label={k} />
                   ))}
                   <Key variant="danger" onPress={() => setAmountPaidInput(v => touchAmountKey(v, 'C'))} label="C" title={isAr ? 'مسح' : 'Effacer'} />
-                  <Key variant="ok" onPress={() => setExact()} label={isAr ? 'بالضبط' : 'Exact'} />
+                  <Key variant="ok" onPress={() => setExact()} label={isAr ? 'بالضبط' : 'Exact'} title="F1" />
                   <Key variant="muted" onPress={() => setAmountPaidInput(v => touchAmountKey(v, 'back'))} label="⌫" title={isAr ? 'تراجع' : 'Retour'} />
                 </KeyPad>
               </div>
