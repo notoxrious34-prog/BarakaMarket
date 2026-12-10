@@ -1,18 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useApp } from '../../context/AppContext';
+import { useSession } from '../../context/SessionContext';
 import { can } from '../../core/rbac';
 import { listAuditEvents, type AuditListRow } from '../../core/session-authority';
 import { buildAuditCsv, auditCsvFilename, downloadTextFile } from '../../core/csv-exporter';
 import { Download } from 'lucide-react';
+import { AuditTable } from './AuditTable';
 
 /**
  * v1.5.1 §2 (USERS-PLUS) — user timeline: every audit row for one actor on
  * one page, with action filter + free-text search + CSV export (same `;`+BOM
  * convention as the stock exporter). Read-only; manager+. Rows come from the
  * existing `listAuditEvents(500)` lane — no new endpoint, both lanes alike.
+ * P1 (AU1): localized table (AuditTable) shared with the audit log.
  */
 export const UserTimelineView: React.FC = () => {
-  const { language, session, sessionUsers, refreshSessionUsers } = useApp();
+  // P0 (AR2): session-only subscription — the shell never follows the sale flow.
+  const { language, session, sessionUsers, refreshSessionUsers } = useSession();
   const ar = language === 'ar';
   const [rows, setRows] = useState<AuditListRow[] | null>(null);
   const [actor, setActor] = useState<string>('');
@@ -49,6 +52,7 @@ export const UserTimelineView: React.FC = () => {
   if (!session || !can(session.role, 'audit.view')) return null;
 
   const exportCsv = () => {
+    // Machine handoff: `;`+BOM byte-contract unchanged (csv-exporter).
     downloadTextFile(auditCsvFilename(actor || 'all'), buildAuditCsv(filtered));
   };
 
@@ -70,6 +74,7 @@ export const UserTimelineView: React.FC = () => {
         <select
           value={actor}
           onChange={e => setActor(e.target.value)}
+          aria-label={ar ? 'تصفية حسب المستخدم' : 'Filtrer par utilisateur'}
           className="rounded-lg bg-[#0b0f17] border border-slate-700 px-2 py-1.5 text-sm outline-none focus:border-amber-400/60"
         >
           <option value="">{ar ? 'كل المستخدمين' : 'Tous les utilisateurs'}</option>
@@ -80,6 +85,7 @@ export const UserTimelineView: React.FC = () => {
         <select
           value={action}
           onChange={e => setAction(e.target.value)}
+          aria-label={ar ? 'تصفية حسب الحدث' : 'Filtrer par action'}
           className="rounded-lg bg-[#0b0f17] border border-slate-700 px-2 py-1.5 text-sm outline-none focus:border-amber-400/60"
         >
           <option value="">{ar ? 'كل الأحداث' : 'Toutes les actions'}</option>
@@ -91,39 +97,11 @@ export const UserTimelineView: React.FC = () => {
           value={query}
           onChange={e => setQuery(e.target.value.slice(0, 80))}
           placeholder={ar ? 'بحث في التفاصيل…' : 'Rechercher…'}
+          aria-label={ar ? 'بحث في التفاصيل' : 'Rechercher dans les détails'}
           className="rounded-lg bg-[#0b0f17] border border-slate-700 px-2 py-1.5 text-sm outline-none focus:border-amber-400/60 placeholder:text-slate-600"
         />
       </div>
-      {rows === null ? (
-        <p className="text-sm text-slate-500">{ar ? 'جارٍ التحميل…' : 'Chargement…'}</p>
-      ) : filtered.length === 0 ? (
-        <p className="text-sm text-slate-500">{ar ? 'لا أحداث مطابقة.' : 'Aucun événement.'}</p>
-      ) : (
-        <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
-          <table className="w-full text-xs" dir="ltr">
-            <thead className="sticky top-0 bg-[#0e141f]">
-              <tr className="text-slate-500 text-left border-b border-slate-800">
-                <th className="py-1 pr-2">ts</th>
-                <th className="py-1 pr-2">actor</th>
-                <th className="py-1 pr-2">action</th>
-                <th className="py-1 pr-2">entity</th>
-                <th className="py-1">detail</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(r => (
-                <tr key={r.id} className="border-b border-slate-800/50 text-slate-300">
-                  <td className="py-1 pr-2 whitespace-nowrap text-slate-500">{r.ts}</td>
-                  <td className="py-1 pr-2 font-medium">{r.actor}</td>
-                  <td className="py-1 pr-2 text-amber-200/90">{r.action}</td>
-                  <td className="py-1 pr-2 text-slate-400">{r.entity ? `${r.entity}:${r.entity_id}` : ''}</td>
-                  <td className="py-1 text-slate-400">{r.detail}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <AuditTable rows={rows === null ? null : filtered} lang={language} scrollable />
     </div>
   );
 };
