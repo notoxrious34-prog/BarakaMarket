@@ -392,6 +392,9 @@ fn sales_range_full(from: String, to: String) -> Result<serde_json::Value, Strin
 /// #003 (Phase A): day summary for the Z lane (read-only; lock lives in #004).
 #[tauri::command]
 fn daily_z(day: String, cashier_id: Option<String>) -> Result<serde_json::Value, String> {
+    // G3: reserved for lane parity (frontend passes { day } only today) —
+    // kept in the IPC contract so a future caller can scope by cashier.
+    let _ = cashier_id.as_ref();
     let db = provision_db()?;
     let conn = rusqlite::Connection::open(&db).map_err(|e| e.to_string())?;
     fiscal::daily_z(&conn, &day)

@@ -90,7 +90,7 @@ const MainLayout: React.FC = () => {
         <span className="min-w-0 truncate">
           {language === 'ar' ? 'الكاشير:' : 'Caissier:'}{' '}
           <span className="text-slate-800 dark:text-slate-300 font-medium">
-            {session ? `${session.displayName} (${session.role})` : '—'}
+            {session ? `${session.displayName} (${session.role === 'owner' ? (language === 'ar' ? 'مالك' : 'Gérant') : session.role === 'manager' ? (language === 'ar' ? 'مدير' : 'Manager') : (language === 'ar' ? 'كاشير' : 'Caissier')})` : '—'}
           </span>
         </span>
         <span className="flex items-center gap-2 min-w-0 flex-wrap justify-end">

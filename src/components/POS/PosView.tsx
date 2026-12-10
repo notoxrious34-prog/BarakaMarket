@@ -270,8 +270,8 @@ export const PosView: React.FC = () => {
               onChange={e => setBarcodeInput(e.target.value)}
               placeholder={
                 isAr
-                  ? 'امسح الباركود أو أدخل كود الميزان (F1)... — N*code للكمية'
-                  : 'Scanner code-barres ou saisir code balance (F1)... — N*code = quantité'
+                  ? 'امسح الباركود أو كود الميزان (F1)'
+                  : 'Scanner code-barres / code balance (F1)'
               }
               className="w-full bg-[#111722] border border-[#233145] focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl ps-10 pe-24 py-2.5 text-sm text-white placeholder-slate-500 shadow-inner outline-none transition-all"
               autoFocus
@@ -326,7 +326,7 @@ export const PosView: React.FC = () => {
         )}
 
         {/* Categories Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-2 py-1 mb-2 flex-shrink-0">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar tabs-fade px-2 py-1 mb-2 flex-shrink-0">
           {initialCategories.map(cat => (
             <button
               key={cat.id}

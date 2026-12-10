@@ -343,7 +343,7 @@ export const SuppliersPurchasesView: React.FC = () => {
       {/* Left Column: Suppliers Directory & Global Debt */}
       <div className="w-full lg:w-96 border-e border-[#1e293b] flex flex-col p-3 bg-[#0e141f]">
         {/* Supplier Total Debt Card */}
-        <div className="bg-gradient-to-br from-amber-950/60 to-amber-900/30 border border-amber-800/40 rounded-xl p-3.5 mb-3 shadow-inner">
+        <div className="bg-gradient-to-br from-amber-950/60 to-amber-900/30 border border-amber-800/40 rounded-xl p-3.5 mb-3 shadow-inner mkt-debt-summary">
           <div className="flex items-center justify-between text-xs text-amber-300">
             <span className="flex items-center gap-1.5 font-semibold">
               <Truck className="w-4 h-4 text-amber-400" />
@@ -395,12 +395,12 @@ export const SuppliersPurchasesView: React.FC = () => {
                 onClick={() => setSelectedSupplier(sup)}
                 className={`p-3 rounded-xl border transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-amber-950/40 border-amber-500 shadow-md'
+                    ? 'bg-amber-950/40 border-amber-500 shadow-md mkt-supplier-selected'
                     : 'bg-[#111722] border-[#1e293b] hover:border-slate-600 text-slate-300'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white truncate">{sup.name}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white flex-1 min-w-0">{sup.name}</span>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       onClick={e => { e.stopPropagation(); openEditSupplier(sup); }}
@@ -418,13 +418,13 @@ export const SuppliersPurchasesView: React.FC = () => {
                     </button>
                     <span
                       dir="ltr"
-                      className={`text-xs font-bold font-mono px-2 py-0.5 rounded ${
+                      className={`text-xs font-bold font-mono px-2 py-0.5 rounded mkt-debt-badge ${
                         sup.balance_due > 0
                           ? 'bg-amber-900/60 text-amber-300 border border-amber-700/50'
                           : 'bg-emerald-900/40 text-emerald-400'
                       }`}
                     >
-                      {formatDZD(sup.balance_due, false)}
+                      {formatDZD(sup.balance_due)}
                     </span>
                   </div>
                 </div>
@@ -475,8 +475,8 @@ export const SuppliersPurchasesView: React.FC = () => {
               <div className="flex items-center gap-3">
                 <div className="text-end">
                   <span className="text-[11px] text-slate-400 block">{isAr ? 'مستحقات المورد الحالية:' : 'Dette en Cours:'}</span>
-                  <span className="text-2xl font-black font-mono text-amber-400" dir="ltr">
-                    {formatDZD(selectedSupplier.balance_due, false)}
+                  <span className="text-2xl font-black font-mono text-amber-400 whitespace-nowrap" dir="ltr">
+                    {formatDZD(selectedSupplier.balance_due)}
                   </span>
                 </div>
 
@@ -600,17 +600,17 @@ export const SuppliersPurchasesView: React.FC = () => {
                                 <td className="py-1.5 font-sans font-medium text-white">
                                   {it.name_fr}
                                 </td>
-                                <td className="py-1.5 text-center font-bold text-emerald-400">
+                                <td className="py-1.5 text-center font-bold text-emerald-400" dir="ltr">
                                   +{it.quantity} {it.unit}
                                 </td>
-                                <td className="py-1.5 text-end text-slate-300">
-                                  {formatDZD(it.unit_buy_price_ht, false)}
+                                <td className="py-1.5 text-end text-slate-300" dir="ltr">
+                                  {formatDZD(it.unit_buy_price_ht)}
                                 </td>
-                                <td className="py-1.5 text-end text-amber-300">
-                                  {formatDZD(it.unit_sell_price_ttc, false)}
+                                <td className="py-1.5 text-end text-amber-300" dir="ltr">
+                                  {formatDZD(it.unit_sell_price_ttc)}
                                 </td>
-                                <td className="py-1.5 text-end font-bold text-slate-100">
-                                  {formatDZD(it.total_line_ttc, false)}
+                                <td className="py-1.5 text-end font-bold text-slate-100" dir="ltr">
+                                  {formatDZD(it.total_line_ttc)}
                                 </td>
                               </tr>
                             ))}

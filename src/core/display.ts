@@ -44,5 +44,6 @@ export function toDzd(ct: number): number {
  */
 export function formatGrams(kg: number): string {
   if (typeof kg !== 'number' || isNaN(kg)) return '0 g';
-  return `${Math.round(kg * 1000)} g`;
+  const grouped = Math.round(kg * 1000).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return `${grouped} g`;
 }

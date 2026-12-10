@@ -173,7 +173,7 @@ export const StoreProfileView: React.FC = () => {
                   value={form.nif_number}
                   readOnly={nifLocked}
                   onChange={e => setForm({ ...form, nif_number: e.target.value })}
-                  className={`w-full bg-[#162030] border border-[#2b3a4f] rounded-xl px-3 py-2 text-xs text-amber-300 font-mono font-bold outline-none focus:border-amber-500 ${nifLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
+                  className={`w-full bg-[#162030] border border-[#2b3a4f] rounded-xl px-3 py-2 text-xs text-amber-300 font-mono font-bold outline-none focus:border-amber-500 mkt-nif-value ${nifLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
                 />
                 <span className="text-[10px] text-slate-500 mt-1 block">
                   Ex: 001516012345678 (15 chiffres)
@@ -288,6 +288,7 @@ export const StoreProfileView: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  dir="ltr"
                   value={form.phone}
                   onChange={e => setForm({ ...form, phone: e.target.value })}
                   className="w-full bg-[#162030] border border-[#2b3a4f] rounded-xl px-3 py-2 text-xs text-white outline-none"

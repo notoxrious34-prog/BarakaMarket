@@ -387,7 +387,7 @@ export const DailyZReportView: React.FC = () => {
           <div className="bg-[#111722] border border-[#1e293b] rounded-xl p-3.5 shadow-sm">
             <span className="text-[11px] text-slate-400 font-semibold uppercase">{isAr ? 'إجمالي المبيعات TTC' : 'Chiffre Affaires TTC'}</span>
             <div className="text-xl font-black text-emerald-400 font-mono mt-1">
-              {formatDZD(zReport.total_ttc, false)}
+              {formatDZD(zReport.total_ttc)}
             </div>
             <span className="text-[10px] text-slate-500 mt-0.5 block">
               {zReport.sales_count} {isAr
@@ -399,7 +399,7 @@ export const DailyZReportView: React.FC = () => {
           <div className="bg-[#111722] border border-[#1e293b] rounded-xl p-3.5 shadow-sm">
             <span className="text-[11px] text-slate-400 font-semibold uppercase">{isAr ? 'المجموع بدون ضرائب HT' : 'Total Hors Taxes (HT)'}</span>
             <div className="text-xl font-black text-white font-mono mt-1">
-              {formatDZD(zReport.total_ht, false)}
+              {formatDZD(zReport.total_ht)}
             </div>
             <span className="text-[10px] text-slate-500 mt-0.5 block">{isAr ? 'وعاء الضريبة الإجمالي' : 'Base imposable globale'}</span>
           </div>
@@ -407,15 +407,15 @@ export const DailyZReportView: React.FC = () => {
           <div className="bg-[#111722] border border-[#1e293b] rounded-xl p-3.5 shadow-sm">
             <span className="text-[11px] text-slate-400 font-semibold uppercase">{isAr ? 'مجموع الرسم TVA' : 'Total TVA Collectée'}</span>
             <div className="text-xl font-black text-amber-400 font-mono mt-1">
-              {formatDZD(zReport.total_tva, false)}
+              {formatDZD(zReport.total_tva)}
             </div>
             <span className="text-[10px] text-slate-500 mt-0.5 block">TVA 0%, 9%, 19%</span>
           </div>
 
           <div className="bg-[#111722] border border-[#1e293b] rounded-xl p-3.5 shadow-sm">
             <span className="text-[11px] text-slate-400 font-semibold uppercase">{isAr ? 'حق الطابع المالي' : 'Timbre Fiscal (Espèces)'}</span>
-            <div className="text-xl font-black text-amber-300 font-mono mt-1">
-              {formatDZD(zReport.total_timbre, false)}
+            <div className="text-xl font-black text-amber-300 font-mono mt-1 mkt-warm-ink">
+              {formatDZD(zReport.total_timbre)}
             </div>
             <span className="text-[10px] text-slate-500 mt-0.5 block">{isAr ? 'المادة 136 قانون الطابع' : 'Art. 136 Code du Timbre'}</span>
           </div>
@@ -430,12 +430,12 @@ export const DailyZReportView: React.FC = () => {
               const horsCt = dayExp.filter(e => !e.tillPosted).reduce((s, e) => s + e.amountCt, 0);
               return (
                 <>
-                  <div className="text-xl font-black text-amber-300 font-mono mt-1">
-                    {formatDZD((tillCt + horsCt) / 100, false)}
+                  <div className="text-xl font-black text-amber-300 font-mono mt-1 mkt-warm-ink">
+                    {formatDZD((tillCt + horsCt) / 100)}
                   </div>
                   <span className="text-[10px] text-slate-500 mt-0.5 block">
-                    {dayExp.length} {isAr ? 'مصروف' : 'dépenses'} — {isAr ? 'من الصندوق:' : 'caisse:'} <strong dir="ltr">{formatDZD(tillCt / 100, false)}</strong>
-                    {' • '}{isAr ? 'خارج الصندوق:' : 'hors-caisse:'} <strong dir="ltr">{formatDZD(horsCt / 100, false)}</strong>
+                    {dayExp.length} {isAr ? 'مصروف' : 'dépenses'} — {isAr ? 'من الصندوق:' : 'caisse:'} <strong dir="ltr">{formatDZD(tillCt / 100)}</strong>
+                    {' • '}{isAr ? 'خارج الصندوق:' : 'hors-caisse:'} <strong dir="ltr">{formatDZD(horsCt / 100)}</strong>
                   </span>
                 </>
               );
@@ -463,21 +463,21 @@ export const DailyZReportView: React.FC = () => {
               <tbody className="divide-y divide-[#162030] font-mono text-slate-300">
                 <tr>
                   <td className="py-2.5 px-3 font-semibold text-sky-400">0% ({isAr ? 'معفى قانوناً' : 'Exonéré'})</td>
-                  <td className="py-2.5 px-3 text-end">{formatDZD(zReport.tva_0_base, false)}</td>
+                  <td className="py-2.5 px-3 text-end">{formatDZD(zReport.tva_0_base)}</td>
                   <td className="py-2.5 px-3 text-end text-slate-500">0.00 DZD</td>
-                  <td className="py-2.5 px-3 text-end font-bold">{formatDZD(zReport.tva_0_base, false)}</td>
+                  <td className="py-2.5 px-3 text-end font-bold">{formatDZD(zReport.tva_0_base)}</td>
                 </tr>
                 <tr>
                   <td className="py-2.5 px-3 font-semibold text-amber-400">9% ({isAr ? 'المعدل المنخفض' : 'Taux Réduit'})</td>
-                  <td className="py-2.5 px-3 text-end">{formatDZD(zReport.tva_9_base, false)}</td>
-                  <td className="py-2.5 px-3 text-end text-amber-300">+{formatDZD(zReport.tva_9_amount, false)}</td>
-                  <td className="py-2.5 px-3 text-end font-bold">{formatDZD(zReport.tva_9_base + zReport.tva_9_amount, false)}</td>
+                  <td className="py-2.5 px-3 text-end">{formatDZD(zReport.tva_9_base)}</td>
+                  <td className="py-2.5 px-3 text-end"><span dir="ltr" className="font-bold text-amber-300 mkt-warm-ink">+{formatDZD(zReport.tva_9_amount)}</span></td>
+                  <td className="py-2.5 px-3 text-end font-bold">{formatDZD(zReport.tva_9_base + zReport.tva_9_amount)}</td>
                 </tr>
                 <tr>
                   <td className="py-2.5 px-3 font-semibold text-purple-400">19% ({isAr ? 'المعدل العام' : 'Taux Normal'})</td>
-                  <td className="py-2.5 px-3 text-end">{formatDZD(zReport.tva_19_base, false)}</td>
-                  <td className="py-2.5 px-3 text-end text-purple-300">+{formatDZD(zReport.tva_19_amount, false)}</td>
-                  <td className="py-2.5 px-3 text-end font-bold">{formatDZD(zReport.tva_19_base + zReport.tva_19_amount, false)}</td>
+                  <td className="py-2.5 px-3 text-end">{formatDZD(zReport.tva_19_base)}</td>
+                  <td className="py-2.5 px-3 text-end"><span dir="ltr" className="font-bold text-purple-300 mkt-cool-ink">+{formatDZD(zReport.tva_19_amount)}</span></td>
+                  <td className="py-2.5 px-3 text-end font-bold">{formatDZD(zReport.tva_19_base + zReport.tva_19_amount)}</td>
                 </tr>
               </tbody>
             </table>
@@ -492,7 +492,7 @@ export const DailyZReportView: React.FC = () => {
               <span>{isAr ? 'المحصل نقداً في الصندوق:' : 'Espèces en Caisse:'}</span>
             </div>
             <div className="text-lg font-black font-mono text-emerald-400 mt-1">
-              {formatDZD(zReport.total_especes, false)}
+              {formatDZD(zReport.total_especes)}
             </div>
           </div>
 
@@ -502,7 +502,7 @@ export const DailyZReportView: React.FC = () => {
               <span>{isAr ? 'الذهبية / CIB:' : 'Carte Dahabiya / CIB:'}</span>
             </div>
             <div className="text-lg font-black font-mono text-amber-400 mt-1">
-              {formatDZD(zReport.total_cib_dahabiya, false)}
+              {formatDZD(zReport.total_cib_dahabiya)}
             </div>
           </div>
 
@@ -512,7 +512,7 @@ export const DailyZReportView: React.FC = () => {
               <span>{isAr ? 'ديون جديدة (كريدي اليوم):' : 'Crédit Accordé:'}</span>
             </div>
             <div className="text-lg font-black font-mono text-rose-400 mt-1">
-              {formatDZD(zReport.total_credit_granted, false)}
+              {formatDZD(zReport.total_credit_granted)}
             </div>
           </div>
         </div>
@@ -541,7 +541,7 @@ export const DailyZReportView: React.FC = () => {
               <div key={s.id} className="flex items-center gap-2 bg-[#0b0f17] border border-[#1e293b] rounded-xl px-3 py-2">
                 <div className="flex-1 min-w-0">
                   <div className="text-xs font-mono font-bold text-slate-200 truncate">{s.invoice_number}</div>
-                  <div className="text-[11px] text-slate-500 font-mono">{formatDZD(s.total_ttc, false)} · {s.payment_method}</div>
+                  <div className="text-[11px] text-slate-500 font-mono">{formatDZD(s.total_ttc)} · {s.payment_method}</div>
                 </div>
                 {s.status === 'CANCELLED' ? (
                   <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-rose-950/60 text-rose-300 border border-rose-900/60">

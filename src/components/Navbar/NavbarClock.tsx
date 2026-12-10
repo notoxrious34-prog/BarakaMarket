@@ -17,11 +17,12 @@ export const NavbarClock: React.FC<NavbarClockProps> = memo(function NavbarClock
     return () => clearInterval(id);
   }, []);
   const { clock, dayStamp } = formatCashierClock(now);
+  const fullStamp = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${clock}`;
   return (
     <span
       className="px-2.5 py-1.5 bg-[#162030] border border-[#2b3a4f] rounded-lg text-xs text-slate-200 flex items-center gap-1.5 tabular-nums"
       dir="ltr"
-      title={isAr ? 'ساعة الصندوق' : 'Heure de caisse'}
+      title={isAr ? `ساعة الصندوق ${fullStamp}` : `Heure de caisse ${fullStamp}`}
     >
       <span className="font-semibold">{clock}</span>
       <span className="text-slate-500">•</span>

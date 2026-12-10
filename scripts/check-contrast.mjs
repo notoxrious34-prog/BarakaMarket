@@ -49,6 +49,12 @@ const pairs = [
   ['white on emerald-700 fill', '#ffffff', '#047857'],
   ['amber-800 figure on pastel (L3)', '#92400e', '#fffbeb'],
   ['rose-700 pill on pastel (L2)', '#be123c', '#fff1f2'],
+  // ADR-057 visual-audit upgrade: warm/cool money ink + debt surfaces.
+  ['amber-800 warm ink on white (Z TVA9/timbre)', '#92400e', '#ffffff'],
+  ['purple-800 cool ink on white (Z TVA19)', '#5b21b6', '#ffffff'],
+  ['amber-800 debt ink on cream wash', '#92400e', '#fef3c7'],
+  ['gold-700 debt sub on cream', '#b45309', '#fffbeb'],
+  ['emerald-700 settled badge on mint wash', '#047857', '#d1fae5'],
 ];
 
 let fail = 0;

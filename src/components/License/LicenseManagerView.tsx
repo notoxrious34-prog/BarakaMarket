@@ -415,7 +415,7 @@ export const LicenseManagerView: React.FC = () => {
                 ? 'أرسل بصمة الجهاز (HWID) مع اسم المحل إلى موزّعك المعتمد أو إلى الدعم الفني لـ Baraka DEV:'
                 : 'Envoyez votre HWID avec le nom du magasin à votre revendeur agréé ou au support Baraka DEV :'}
             </p>
-            <p className="font-mono text-white text-sm">📞 Téléphone / WhatsApp: +213 770 80 70 05</p>
+            <p className="font-mono text-white text-sm" dir="ltr">📞 Téléphone / WhatsApp: +213 770 80 70 05</p>
             <p className="font-mono text-white text-sm" dir="ltr">✉️ BarakaDev.34@outlook.com</p>
             <p className="text-xs text-slate-300">
               {isAr ? '📍 حي 17 أكتوبر، برج بوعريريج — الجزائر' : '📍 Cité 17 Octobre, Bordj Bou Arréridj — Algérie'}

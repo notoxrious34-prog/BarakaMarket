@@ -82,7 +82,7 @@ export const Navbar: React.FC = () => {
     { view: 'pos', perm: 'sell', icon: <ShoppingCart className="w-4 h-4 flex-shrink-0" />, label: isAr ? 'الكاشير' : 'Caisse', title: isAr ? 'نقطة البيع (الكاشير)' : 'Point de vente (Caisse)' },
     { view: 'products', perm: 'products.edit', icon: <Package className="w-4 h-4" />, label: isAr ? 'المخزون' : 'Stock', title: isAr ? 'المخزون والمنتجات' : 'Stock & Produits' },
     { view: 'suppliers', perm: 'products.edit', icon: <Truck className="w-4 h-4 text-amber-400" />, label: isAr ? 'الموردون' : 'Fournisseurs', title: isAr ? 'الموردين والمشتريات' : 'Fournisseurs & Achats' },
-    { view: 'clients', perm: 'settle', icon: <BookOpen className="w-4 h-4" />, label: isAr ? 'الديون (F9)' : 'Dettes (F9)', title: isAr ? 'دفتر الديون (الكريدي F9)' : 'Carnet de Dette (F9)' },
+    { view: 'clients', perm: 'settle', icon: <BookOpen className="w-4 h-4" />, label: isAr ? 'الديون' : 'Dettes', title: isAr ? 'دفتر الديون (الكريدي)' : 'Carnet de Dettes' },
     { view: 'returns', perm: 'returns.create', icon: <RotateCcw className="w-4 h-4 text-amber-400" />, label: isAr ? 'الإرجاع' : 'Retours', title: isAr ? 'إرجاع سلعة (مسودة ← قرار ← وصل)' : 'Retour marchandise' },
     { view: 'sales', perm: 'sell', icon: <Receipt className="w-4 h-4 text-emerald-400" />, label: isAr ? 'المبيعات' : 'Ventes', title: isAr ? 'دفتر المبيعات — كل وصل بتفاصيله + Duplicata' : 'Registre des ventes + duplicata' },
     { view: 'accounting', perm: 'accounting.view', icon: <PieChart className="w-4 h-4 text-emerald-400" />, label: isAr ? 'المحاسبة' : 'Compta', title: isAr ? 'الربط المحاسبي والمصالح' : 'Comptabilité SCF' },
@@ -247,7 +247,7 @@ export const Navbar: React.FC = () => {
               <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block shrink-0" />
               <span className="text-slate-200 font-medium max-w-24 truncate hidden min-[420px]:inline">{session.displayName}</span>
               <span className={`px-1 rounded text-[10px] font-bold ${session.role === 'owner' ? 'bg-amber-500/20 text-amber-300' : session.role === 'manager' ? 'bg-sky-500/20 text-sky-300' : 'bg-slate-500/20 text-slate-300'}`}>
-                {session.role}
+                {session.role === 'owner' ? (isAr ? 'مالك' : 'Gérant') : session.role === 'manager' ? (isAr ? 'مدير' : 'Manager') : (isAr ? 'كاشير' : 'Caissier')}
               </span>
               <button
                 onClick={() => lockSession()}

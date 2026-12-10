@@ -8,8 +8,9 @@ import { formatGrams } from './display.js';
 
 test('formatGrams renders whole grams with a latin g', () => {
   assert.equal(formatGrams(0.5), '500 g');
-  assert.equal(formatGrams(1.45), '1450 g');
-  assert.equal(formatGrams(2), '2000 g');
+  assert.equal(formatGrams(1.45), '1 450 g');
+  assert.equal(formatGrams(2), '2 000 g');
+  assert.equal(formatGrams(120.5), '120 500 g');
   assert.equal(formatGrams(0), '0 g');
 });
 
