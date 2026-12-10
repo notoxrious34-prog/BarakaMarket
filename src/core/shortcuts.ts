@@ -39,7 +39,28 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string[]> = {
   'pay.5000': ['F4', 'Alt+4'],
 };
 
+/** Structural cockpit keys — owned by the shell (modal dismiss, digit
+ * amounts, focus order). Recording one of these is always refused. */
+export const STRUCTURAL_KEYS = ['Enter', 'Escape', 'Tab'];
+
 export const SHORTCUT_ACTIONS = Object.keys(DEFAULT_SHORTCUTS) as ShortcutAction[];
+
+/** Cross-mode twin: the same combo claimed in the OTHER mode (allowed by
+ * design — modes are separate lanes: F1 is search in the POS, exact in the
+ * cockpit). Reported for the soft UI note, never a refusal. */
+export function crossModeUsage(
+  store: ShortcutStore,
+  action: ShortcutAction,
+  combo: string,
+): ShortcutAction | null {
+  const mode = action.split('.')[0];
+  const eff = effectiveCombos(store);
+  for (const a of SHORTCUT_ACTIONS) {
+    if (a === action || a.startsWith(mode)) continue;
+    if (eff[a].includes(combo)) return a;
+  }
+  return null;
+}
 
 export type ShortcutOverrides = Partial<Record<ShortcutAction, string>>;
 
@@ -90,14 +111,17 @@ export function resolveAction(
   return null;
 }
 
-/** Remap one action; refuses combos already taken in the SAME mode. */
+/** Remap one action; refuses combos already taken in the SAME mode, plus
+ * structural cockpit keys (owned by the shell). `structural` marks the
+ * shell-owned refusal so the UI can explain it distinctly. */
 export function setShortcut(
   store: ShortcutStore,
   action: ShortcutAction,
   combo: string,
-): { ok: true } | { ok: false; conflict: ShortcutAction } {
+): { ok: true } | { ok: false; conflict: ShortcutAction; structural?: boolean } {
   const clean = combo.trim();
   if (!clean) return { ok: false, conflict: action };
+  if (STRUCTURAL_KEYS.includes(clean)) return { ok: false, conflict: action, structural: true };
   const mode = action.split('.')[0];
   const eff = effectiveCombos(store);
   for (const a of SHORTCUT_ACTIONS) {
