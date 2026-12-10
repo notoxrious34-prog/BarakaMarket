@@ -30,3 +30,6 @@ desk-audit.log
 # Activation-desk operator token (minted beside the exe, rotate by deleting).
 .desk-token
 config.yaml
+
+# Local cargo home for release builds (D: disk, never in the repo).
+.cargo-home/
