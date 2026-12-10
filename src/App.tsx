@@ -20,6 +20,7 @@ import { SettlementQuittanceTicket } from './components/Receipts/SettlementQuitt
 import { ReturnsView } from './components/Returns/ReturnsView';
 import { SalesBookView } from './components/Sales/SalesBookView';
 import { StoreProfileSetupModal } from './components/Settings/StoreProfileSetupModal';
+import { MagicBar } from './components/Shell/MagicBar';
 
 const MainLayout: React.FC = () => {
   const {
@@ -47,6 +48,8 @@ const MainLayout: React.FC = () => {
     ledgerParity,
   } = useApp();
   const [outboxOpen, setOutboxOpen] = useState(false);
+  // P3-MN: the magic bar (Ctrl/Cmd+K) — fuzzy jumps across views + POS orders.
+  const [magicOpen, setMagicOpen] = useState(false);
 
   // Global hotkeys: Ctrl+L to toggle language
   useEffect(() => {
@@ -55,9 +58,16 @@ const MainLayout: React.FC = () => {
         e.preventDefault();
         toggleLanguage();
       }
+      // P3-MN: Ctrl/Cmd+K toggles the magic bar (capture: pre-empts fields,
+      // the bar owns its own input; Escape inside closes it).
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        e.stopPropagation();
+        setMagicOpen(o => !o);
+      }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [toggleLanguage]);
 
   // Owner order 2026-11-03: manual lock only. A locked session renders as an
@@ -84,6 +94,9 @@ const MainLayout: React.FC = () => {
         {activeView === 'license' && <LicenseManagerView />}
         {activeView === 'settings' && <SettingsView />}
       </main>
+
+      {/* P3-MN: fuzzy command bar overlay (Ctrl/Cmd+K). */}
+      <MagicBar open={magicOpen} onClose={() => setMagicOpen(false)} />
 
       {/* Slim status bar: cashier • version • local DB (fiscal IDs live on receipts + settings) */}
       <footer className="px-4 py-1 bg-slate-100 dark:bg-[#070a0f] border-t border-slate-200 dark:border-[#162030] text-[10px] text-slate-600 dark:text-slate-500 flex items-center justify-between gap-2 flex-wrap select-none transition-colors">
