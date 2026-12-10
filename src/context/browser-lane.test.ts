@@ -6,9 +6,12 @@ import { fileURLToPath } from 'node:url';
 
 // T2 (ADR-023): single-lane numbering guard. The browser lane must NEVER mint
 // fiscal numbers — a regression here would fork the legal sequence.
-// Reads the real AppContext source, so the gate breaks the build, not the shop.
+// P0 split: the sale flow lives in SaleContext — the gate reads ALL context
+// modules, so the build breaks wherever a mint sneaks in, not the shop.
 const here = path.dirname(fileURLToPath(import.meta.url));
-const src = fs.readFileSync(path.join(here, 'AppContext.tsx'), 'utf8');
+const src = ['AppContext.tsx', 'SessionContext.tsx', 'AdminContext.tsx', 'SaleContext.tsx']
+  .map(f => fs.readFileSync(path.join(here, f), 'utf8'))
+  .join('\n');
 
 test('t2: browser never mints FACT/T numbers (only Q until T2b)', () => {
   assert.ok(!src.includes("nextBrowserSeq('FACT'"), 'browser mints FACT');

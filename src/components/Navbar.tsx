@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useApp } from '../context/AppContext';
+import { useSale } from '../context/SaleContext';
+import { useSession } from '../context/SessionContext';
 import { useCart } from '../context/CartContext';
 import { NavbarClock } from './Navbar/NavbarClock';
 import { can, type Permission } from '../core/rbac';
@@ -49,6 +50,7 @@ function useDismissOnOutside(open: boolean, onClose: () => void) {
 }
 
 export const Navbar: React.FC = () => {
+  // P0 (AR2): selective subscriptions — the shell no longer re-renders on sales.
   const {
     activeView,
     setActiveView,
@@ -56,16 +58,18 @@ export const Navbar: React.FC = () => {
     toggleLanguage,
     theme,
     toggleTheme,
-    heldCarts,
-    holdCurrentCart,
-    restoreHeldCart,
-    deleteHeldCart,
     session,
     logout,
     lockSession,
     rotationNotice,
     dismissRotationNotice,
-  } = useApp();
+  } = useSession();
+  const {
+    heldCarts,
+    holdCurrentCart,
+    restoreHeldCart,
+    deleteHeldCart,
+  } = useSale();
   // TASK-MKT-001: cart badge reads the isolated CartContext (no App re-sub).
   const { currentCart } = useCart();
 

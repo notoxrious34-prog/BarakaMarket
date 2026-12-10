@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useApp } from '../../context/AppContext';
+import { useSale } from '../../context/SaleContext';
+import { useAdmin } from '../../context/AdminContext';
+import { useSession } from '../../context/SessionContext';
 import { useCart } from '../../context/CartContext';
 import { initialCategories } from '../../data/seedData';
 import { Product, SaleItem } from '../../types';
@@ -43,9 +45,8 @@ import { scanBeep, errorBuzz } from '../../hardware/sound';
 import { getCashierPin } from '../../core/fiscal-authority';
 
 export const PosView: React.FC = () => {
+  // P0 (AR2): selective subscriptions — scans re-render only sale subscribers.
   const {
-    products,
-    clients,
     selectedClient,
     setSelectedClient,
     clearCart,
@@ -53,7 +54,9 @@ export const PosView: React.FC = () => {
     heldCarts,
     restoreHeldCart,
     scanBarcode,
-    storeProfile,
+  } = useSale();
+  const { products, clients, storeProfile } = useAdmin();
+  const {
     language,
     isHardwareScaleActive,
     setHardwareScaleActive,
@@ -61,7 +64,7 @@ export const PosView: React.FC = () => {
     isTrialExpired,
     inGrace,
     setActiveView,
-  } = useApp();
+  } = useSession();
   // TASK-MKT-001: cart data + mutators from the isolated CartContext.
   const {
     currentCart,
