@@ -23,5 +23,7 @@ test('MKT-004: PosView delegates to memoized islands', () => {
   // P0 (AR2): selective useSale/useAdmin/useSession subscriptions add 2
   // structural lines over the single useApp() destructure (orchestrator
   // shape unchanged — islands still own all heavy blocks above).
-  assert.ok(lines < 610, `PosView must stay split (now ${lines} lines, was 746)`);
+  // P1 (EB1): the two module-boundary wraps add their own JSX (open + close
+  // tags with props and comments) — still orchestration, zero island code.
+  assert.ok(lines < 625, `PosView must stay split (now ${lines} lines, was 746)`);
 });

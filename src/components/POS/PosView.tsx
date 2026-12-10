@@ -3,6 +3,7 @@ import { useSale } from '../../context/SaleContext';
 import { useAdmin } from '../../context/AdminContext';
 import { useSession } from '../../context/SessionContext';
 import { useCart } from '../../context/CartContext';
+import { ModuleBoundary } from '../Shell/ModuleBoundary';
 import { initialCategories } from '../../data/seedData';
 import { Product, SaleItem } from '../../types';
 import { calculateSaleTotals } from '../../core/cart-bridge';
@@ -411,6 +412,15 @@ export const PosView: React.FC = () => {
           )}
         </div>
 
+        {/* P1 (EB1): cart lines + totals run inside a module boundary — a crash
+            in one line degrades to a retry card, never a blank till. Home
+            clears the crashed column (lane drafts + held carts survive). */}
+        <ModuleBoundary
+          module="pos-cart"
+          lang={language}
+          onHome={() => { clearCart(); }}
+          homeLabel={isAr ? 'إفراغ السلة والمتابعة' : 'Vider et continuer'}
+        >
         {/* Cart Items List — TASK-MKT-004: memoized lines. */}
         <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pe-1">
           {currentCart.length === 0 ? (
@@ -441,6 +451,7 @@ export const PosView: React.FC = () => {
 
         {/* Fiscal Totals & Tax Breakdown Panel (Mandatory Algerian Fiscal Engine) — TASK-MKT-004 island. */}
         <PosFiscalTotals cartTotals={cartTotals} isAr={isAr} />
+        </ModuleBoundary>
 
         {/* ADR-007-MKT: parked-sales controls live in the top navbar + F4/F5.
             The inline Attente/Rappeler pair was the 3rd duplicate — removed. */}
@@ -470,11 +481,17 @@ export const PosView: React.FC = () => {
 
       {expenseOpen && <QuickExpenseModal onClose={() => setExpenseOpen(false)} />}
 
-      {/* Payment Modal */}
+      {/* Payment Modal — P1 (EB1): a crash here returns to the cart, the sale is never lost. */}
       {showPaymentModal && (
+        <ModuleBoundary
+          module="pos-payment"
+          lang={language}
+          onHome={() => { setShowPaymentModal(false); rearmBarcode(); }}
+        >
         <PaymentModal
           onClose={() => { setShowPaymentModal(false); rearmBarcode(); }}
         />
+        </ModuleBoundary>
       )}
 
       {/* ADR-002-MKT: trial-expiry lockout — reports/stock stay open, sales stop. */}
