@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>الوضع النهاري المعتمَد — Baraka Teal Daylight (ADR-056)</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --canvas:#F2F7F6; --card:#FFFFFF; --hairline:#D8E5E2;
+    --ink:#0F172A; --ink-2:#334155; --muted:#475569;
+    --teal-900:#134E4A; --teal-800:#115E59; --teal-700:#0F766E; --teal-600:#0D9488;
+    --teal-100:#CCFBF1; --teal-50:#F0FDFA;
+    --emerald-700:#047857; --emerald-800:#065F46;
+    --gold-700:#B45309; --rose-700:#BE123C; --rose-50:#FFF1F2;
+    --amber-800:#92400E; --amber-50:#FFFBEB; --sky-800:#075985; --sky-50:#F0F9FF;
+    --shadow:0 1px 2px rgb(17 94 89/.06),0 8px 24px -12px rgb(17 94 89/.18);
+    --shadow-lg:0 2px 6px rgb(17 94 89/.08),0 20px 44px -16px rgb(17 94 89/.25);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--canvas);color:var(--ink);font-family:'Cairo',system-ui,sans-serif;padding:40px 28px 80px}
+  .wrap{max-width:1080px;margin:0 auto}
+  .kicker{display:inline-block;background:var(--teal-800);color:#fff;font-weight:800;font-size:13px;padding:6px 16px;border-radius:999px;letter-spacing:.2px}
+  h1{font-size:34px;font-weight:900;margin:16px 0 6px}
+  h1 .t{color:var(--teal-700)}
+  .sub{color:var(--muted);font-size:16px;max-width:760px;line-height:1.9}
+  h2{font-size:22px;font-weight:800;margin:44px 0 4px;display:flex;align-items:center;gap:10px}
+  h2 .n{background:var(--teal-50);border:1px solid var(--teal-100);color:var(--teal-800);font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:600;border-radius:10px;padding:2px 10px}
+  .note{color:var(--muted);font-size:14px;line-height:1.9;margin:0 0 14px}
+  .grid-tokens{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:16px}
+  .tok{background:var(--card);border:1px solid var(--hairline);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
+  .sw{height:74px}
+  .tok .b{padding:10px 14px 12px}
+  .tok .r{font-weight:800;font-size:14px}
+  .tok .hex{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);direction:ltr;text-align:end}
+  .tok .badge{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:2px 10px;margin-top:6px}
+  .pass{background:var(--teal-50);color:var(--teal-800);border:1px solid var(--teal-100)}
+  .card{background:var(--card);border:1px solid var(--hairline);border-radius:20px;box-shadow:var(--shadow-lg);padding:22px;margin-top:16px}
+  .kpi-top{display:flex;justify-content:space-between;align-items:center}
+  .kpi-top .lbl{font-size:13px;color:var(--muted);font-weight:700}
+  .kpi-top .pill{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;background:var(--teal-50);color:var(--teal-800);border:1px solid var(--teal-100);border-radius:999px;padding:3px 12px}
+  .kpi-val{font-family:'JetBrains Mono',monospace;font-size:34px;font-weight:600;margin:8px 0 0;letter-spacing:-.5px}
+  .kpi-val small{font-size:15px;color:var(--muted)}
+  .kpi-sub{font-size:13px;color:var(--muted);margin-top:4px}
+  .kpi-sub b{color:var(--teal-800)}
+  .btnrow{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px}
+  .btn{border:none;cursor:pointer;font-family:inherit;font-weight:800;font-size:14px;border-radius:12px;padding:12px 26px}
+  .btn-p{background:var(--teal-700);color:#fff;box-shadow:0 6px 16px -6px rgb(15 118 110/.5)}
+  .btn-p:hover{background:var(--teal-800)}
+  .btn-s{background:#fff;color:var(--teal-800);border:1.5px solid var(--teal-700)}
+  .btn-ok{background:var(--emerald-700);color:#fff}
+  .btn-g{background:#fff;color:var(--ink-2);border:1px solid var(--hairline)}
+  .navdemo{display:flex;gap:8px;flex-wrap:wrap;background:#fff;border:1px solid var(--hairline);border-radius:16px;padding:12px;box-shadow:var(--shadow)}
+  .navdemo span{font-size:13px;font-weight:800;padding:8px 18px;border-radius:999px;color:var(--muted)}
+  .navdemo span.on{background:var(--teal-50);color:var(--teal-800);border:1px solid var(--teal-100)}
+  table.proof{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--hairline);border-radius:16px;overflow:hidden;margin-top:14px;font-size:13.5px;box-shadow:var(--shadow)}
+  table.proof th{background:var(--teal-800);color:#fff;padding:10px 14px;font-size:13px;text-align:right}
+  table.proof td{padding:9px 14px;border-top:1px solid #EDF3F2}
+  table.proof td.num{font-family:'JetBrains Mono',monospace;direction:ltr;text-align:right;font-weight:600;color:var(--teal-800)}
+  .chipdot{display:inline-block;width:12px;height:12px;border-radius:4px;margin-left:8px;vertical-align:-1px;border:1px solid rgb(0 0 0/.12)}
+  .plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:14px}
+  .ph{background:#fff;border:1px solid var(--hairline);border-top:4px solid var(--teal-600);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow)}
+  .ph h3{margin:0 0 6px;font-size:15px;font-weight:800;color:var(--teal-800)}
+  .ph p{margin:0;font-size:13px;color:var(--muted);line-height:1.9}
+  .non{background:#fff;border:1px dashed var(--hairline);border-radius:16px;padding:14px 18px;margin-top:14px;font-size:13.5px;color:var(--muted);line-height:2}
+  .non b{color:var(--ink)}
+  .foot{margin-top:36px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--hairline);padding-top:14px;line-height:2}
+  .prod{display:flex;gap:14px;align-items:center;background:#fff;border:1px solid var(--hairline);border-radius:16px;padding:14px 16px;margin-top:12px;box-shadow:var(--shadow)}
+  .prod .im{width:52px;height:52px;border-radius:14px;background:var(--teal-50);border:1px solid var(--teal-100);display:flex;align-items:center;justify-content:center;font-size:24px}
+  .prod .nm{font-weight:800;font-size:14px}
+  .prod .cat{font-size:12px;color:var(--muted)}
+  .prod .pr{margin-inline-start:auto;text-align:end}
+  .prod .pr .p{font-family:'JetBrains Mono',monospace;font-weight:600;font-size:17px;color:var(--teal-800)}
+  .prod .pr .s{font-size:11.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="kicker">لوحة معتمَدة — ADR-056 (نُفذت في v1.10.0)</span>
+  <h1>الوضع النهاري الجديد: <span class="t">Baraka Teal Daylight</span></h1>
+  <p class="sub">فيروزي عميق كلون أساسي نهاري، على قماش أبيض مائل للفيروزي 2%، وبطاقات بيضاء بحدود شعرية باردة وظلال محيطية ناعمة. الليلي لا يُمسّ إطلاقًا، ومكتب التفعيل خارج النطاق. البنية المركّبة لا تتغير (شاشات المراقبة والتشغيل تبقى كما هي — التحوّل لوني فقط).</p>
+
+  <h2><span class="n">01</span> لوحة الرموز — Day Tokens</h2>
+  <p class="note">كل ألوان النصوص العادية ≥ 4.5:1 (مثبتة حسابيًا أدناه). الفيروزي الحي (<bdi dir="ltr">#14B8A6</bdi> وأفتح) للزخرفة فقط — لا يُستعمل نصًا على الأبيض أبدًا.</p>
+  <div class="grid-tokens">
+    <div class="tok"><div class="sw" style="background:#F2F7F6"></div><div class="b"><div class="r">القماش النهاري</div><div class="hex">#F2F7F6</div><span class="badge pass">أبيض + نفَس فيروزي</span></div></div>
+    <div class="tok"><div class="sw" style="background:#FFFFFF;border-bottom:1px solid #D8E5E2"></div><div class="b"><div class="r">البطاقات</div><div class="hex">#FFFFFF</div><span class="badge pass">ظل محيطي ناعم</span></div></div>
+    <div class="tok"><div class="sw" style="background:#0F766E"></div><div class="b"><div class="r">الأساسي — تعبئة teal-700</div><div class="hex">#0F766E</div><span class="badge pass">أبيض عليه 5.47:1</span></div></div>
+    <div class="tok"><div class="sw" style="background:#115E59"></div><div class="b"><div class="r">الحبر الفيروزي teal-800</div><div class="hex">#115E59</div><span class="badge pass">نص على الأبيض 7.58:1</span></div></div>
+    <div class="tok"><div class="sw" style="background:#F0FDFA"></div><div class="b"><div class="r">الغسول teal-50</div><div class="hex">#F0FDFA</div><span class="badge pass">حالات نشطة + شارات</span></div></div>
+    <div class="tok"><div class="sw" style="background:#047857"></div><div class="b"><div class="r">النجاح emerald-700 (يبقى)</div><div class="hex">#047857</div><span class="badge pass">دلالة لا هوية — 5.48:1</span></div></div>
+    <div class="tok"><div class="sw" style="background:#B45309"></div><div class="b"><div class="r">الذهبي gold-700 (علامة)</div><div class="hex">#B45309</div><span class="badge pass">شعار + TVA — 5.02:1</span></div></div>
+    <div class="tok"><div class="sw" style="background:#FFF1F2"></div><div class="b"><div class="r">الخطر rose (غسول)</div><div class="hex">#FFF1F2 / #BE123C</div><span class="badge pass">نص 5.72:1</span></div></div>
+  </div>
+
+  <h2><span class="n">02</span> المكوّنات باللوحة الجديدة</h2>
+  <div class="card">
+    <div class="kpi-top"><span class="lbl">الهامش التجاري الإجمالي — كل الفترات</span><span class="pill">+11.86%</span></div>
+    <div class="kpi-val">51 <small>DZD</small></div>
+    <div class="kpi-sub">رقم الأعمال <b>500 DZD</b> · ‏CAMV : 380 DZD‏ — JetBrains Mono للأرقام كما هو</div>
+  </div>
+  <div class="card">
+    <div class="kpi-top"><span class="lbl">أزرار الإجراءات الأساسية</span></div>
+    <div class="btnrow" style="margin-top:12px">
+      <button class="btn btn-p">تأكيد البيع · F9</button>
+      <button class="btn btn-s">إضافة صنف</button>
+      <button class="btn btn-ok">تحصيل ناجح</button>
+      <button class="btn btn-g">إلغاء</button>
+    </div>
+    <p class="note" style="margin:10px 0 0">الأساسي فيروزي عميق (نص أبيض 5.47:1). الزمردي للنجاح الدلالي فقط. إصلاح مدمج: كل حالات الـhover الداكنة (20 موقعًا) تصبح فيروزية فاتحة بنص داكن.</p>
+  </div>
+  <div class="navdemo"><span class="on">الكاشير</span><span>المخزون</span><span>الموردون</span><span>الديون</span><span>المبيعات</span><span>المحاسبة</span></div>
+  <div class="prod"><div class="im">🥛</div><div><div class="nm">حليب مكثف محلى 397غ</div><div class="cat">الألبان والأجبان · TVA 9%</div></div><div class="pr"><div class="p">180 DZD</div><div class="s">48 وحدة بالمخزون</div></div></div>
+
+  <h2><span class="n">03</span> إثبات التباين (WCAG 2.1 AA)</h2>
+  <table class="proof">
+    <tr><th>الزوج</th><th>النسبة</th><th>الحكم</th></tr>
+    <tr><td><span class="chipdot" style="background:#115E59"></span>حبر فيروزي teal-800 على أبيض (نصوص وروابط وأرقام)</td><td class="num">7.58:1</td><td>AA</td></tr>
+    <tr><td><span class="chipdot" style="background:#0F766E"></span>أبيض على تعبئة teal-700 (الأزرار الأساسية)</td><td class="num">5.47:1</td><td>AA</td></tr>
+    <tr><td><span class="chipdot" style="background:#115E59"></span>حبر teal-800 على غسول teal-50 (شارات ونشط)</td><td class="num">7.27:1</td><td>AA</td></tr>
+    <tr><td><span class="chipdot" style="background:#047857"></span>أبيض على زمردي (نجاح — يبقى كما هو)</td><td class="num">5.48:1</td><td>AA</td></tr>
+    <tr><td><span class="chipdot" style="background:#0D9488"></span>أبيض على teal-600 — مرفوض للنص العادي</td><td class="num">3.74:1</td><td>زخرفة/عريض فقط</td></tr>
+    <tr><td><span class="chipdot" style="background:#B45309"></span>ذهبي-700 (TVA/علامة — يبقى)</td><td class="num">5.02:1</td><td>AA</td></tr>
+  </table>
+
+  <h2><span class="n">04</span> خطة التنفيذ (نُفذت في v1.10.0)</h2>
+  <div class="plan">
+    <div class="ph"><h3>P1 — طبقة الرموز</h3><p>متغيرات <code dir="ltr">--accent-teal-*</code> في <code dir="ltr">html.light</code> فقط؛ الليلي لا يُلمس. القماش والبطاقات والحدود والظلال.</p></div>
+    <div class="ph"><h3>P2 — إعادة التوجيه</h3><p>الأزرار الأساسية والدعوات (CTA) والحالات النشطة إلى الفيروزي؛ الزمردي ينحصر في النجاح/التحصيل؛ إصلاح hover الـ20 موقعًا.</p></div>
+    <div class="ph"><h3>P3 — الحراسة</h3><p>توسيع <code dir="ltr">check-contrast.mjs</code> بالأزواج الفيروزية + قاعدة MKT-012 تمنع أي <code dir="ltr">hover:bg-[#233145]</code> بلا تغطية نهارية.</p></div>
+    <div class="ph"><h3>P4 — الإثبات</h3><p>مسبار نهاري: لقطات AR/FR للكاشير + Compta + سكربت التباين أخضر + البوابات G1–G5 كاملة قبل الشحن.</p></div>
+  </div>
+  <div class="non"><b>خارج النطاق صراحة:</b> الوضع الليلي (يُجمَّد كما هو) · مكتب التفعيل · المطبوعات (تبقى أسود على أبيض) · أي تغيير على منطق الممرّات أو المالية.</div>
+  <div class="foot">الأسلوب: Monitor/Operate — التركيب مقفول، التحوّل لوني فقط · السوابق: Finovo Cyan Clean · Pikka · Verdigris · open-finance (لكنة واحدة، 60/30/10) · WCAG 2.2 تباين 4.5:1.</div>
+</div>
+</body>
+</html>

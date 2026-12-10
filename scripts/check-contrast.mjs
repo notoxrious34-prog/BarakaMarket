@@ -34,6 +34,14 @@ const pairs = [
   ['emerald-400 on navy (force-dark)', '#34d399', '#0b0f17'],
   ['amber-400 on navy (force-dark)', '#fbbf24', '#0b0f17'],
   ['slate-400 on navy (force-dark)', '#94a3b8', '#0b0f17'],
+  // ADR-056 Teal Daylight: primary identity pairs (light scope only).
+  ['white on teal-700 fill (primary CTA)', '#ffffff', '#0f766e'],
+  ['teal-800 ink on white (accents/figures)', '#115e59', '#ffffff'],
+  ['teal-800 ink on teal-50 wash (active pills)', '#115e59', '#f0fdfa'],
+  ['teal-800 ink on slate-100 (figures on buttons)', '#115e59', '#f1f5f9'],
+  // Daylight audit 2026-12-10 (iron probe): danger + badge residuals.
+  ['white on rose-600 fill (danger CTA)', '#ffffff', '#e11d48'],
+  ['purple-800 badge on pastel wash', '#7e22ce', '#faf5ff'],
   // MKT-012 (pre-publish audit): dark muted lifted + fills deepened.
   ['slate-500 lifted on card (dark)', '#7d8da6', '#111722'],
   ['slate-500 lifted on navy (dark)', '#7d8da6', '#0b0f17'],

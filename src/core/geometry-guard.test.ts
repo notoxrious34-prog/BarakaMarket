@@ -71,6 +71,28 @@ test('MKT-012: pre-publish audit fixes — light islands dead, dark AA, UHD dens
   assert.ok(sim.includes('btn-warm-cta'), 'AA-residual: scale CTA must carry the btn-warm-cta marker');
 });
 
+test('MKT-056: ADR-056 Teal Daylight — light-scope identity, night frozen', () => {
+  // Owner-approved 2026-12-10. Every rule below must be html.light-scoped;
+  // the dark :root tokens + unscoped AA fills are the frozen night contract.
+  const css = read('src/index.css');
+  // Primary fills move emerald→teal in light (white text 5.47:1).
+  assert.ok(css.includes('html.light .bg-emerald-600,'), 'MKT-056: light must remap bg-emerald-600 (primary fills)');
+  assert.ok(css.includes('background-color: #0F766E !important;'), 'MKT-056: teal-700 #0F766E must be the light primary fill');
+  // Accent ink moves emerald→teal-800 (7.58:1 on white).
+  assert.ok(css.includes('html.light .text-emerald-400 { color: #115E59'), 'MKT-056: light accent ink must be teal-800 #115E59');
+  // Hover-rescue: the audit found 20 dark hover fills with no daylight cover.
+  assert.ok(css.includes('html.light .hover\\:bg-\\[\\#233145\\]:hover'), 'MKT-056: hover:bg-[#233145] must own a light wash');
+  assert.ok(css.includes('html.light .hover\\:bg-\\[\\#2b3a4f\\]:hover'), 'MKT-056: hover:bg-[#2b3a4f] must own a light wash');
+  assert.ok(css.includes('background-color: #CCFBF1 !important;'), 'MKT-056: hover rescue wash must be teal-100 #CCFBF1');
+  // Night contract: dark tokens + unscoped dark fills untouched by ADR-056.
+  assert.ok(css.includes('--accent-emerald: #10b981;'), 'MKT-056: dark :root tokens must stay frozen');
+  assert.ok(css.includes('.bg-emerald-600 { background-color: #047857; }'), 'MKT-056: unscoped dark fill must stay #047857');
+  assert.ok(!css.includes('html.dark .bg-emerald-600'), 'MKT-056: no html.dark overrides — night needs none');
+  // Daylight audit residuals (iron probe 2026-12-10): danger CTAs + TVA badge.
+  assert.ok(css.includes('html.light .bg-rose-600,'), 'MKT-056: danger fills must keep white text in light');
+  assert.ok(css.includes('html.light .bg-purple-950\\/80,'), 'MKT-056: purple wash must map to pastel in light');
+});
+
 test('MKT-011: scroll-dead desks own their scroll region (audit 2026-11-11)', () => {
   // The h-dvh root lock + main[overflow-hidden] mean a view WITHOUT its own
   // overflow-y-auto clips any overflowing content with NO user scroll avenue

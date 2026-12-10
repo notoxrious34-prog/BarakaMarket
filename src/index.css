@@ -105,7 +105,7 @@ html.light ::-webkit-scrollbar-thumb:hover {
 
 /* Light mode specific element styles */
 html.light .bg-\[\#0b0f17\] {
-  background-color: #f1f5f9 !important;
+  background-color: #F2F7F6 !important; /* ADR-056: daylight canvas (teal-tinted white) */
 }
 html.light .bg-\[\#070a0f\] {
   background-color: #e2e8f0 !important;
@@ -115,22 +115,22 @@ html.light .bg-\[\#0e141f\] {
 }
 html.light .bg-\[\#111722\] {
   background-color: #ffffff !important;
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.05);
+  box-shadow: 0 1px 3px 0 rgb(17 94 89 / 0.07), 0 1px 2px -1px rgb(17 94 89 / 0.05); /* ADR-056: ambient teal */
 }
 html.light .bg-\[\#162030\] {
   background-color: #f1f5f9 !important;
 }
 html.light .hover\:bg-\[\#162030\]:hover {
-  background-color: #e2e8f0 !important;
+  background-color: #D9E9E4 !important; /* ADR-056: teal-tinted hover */
 }
 html.light .hover\:bg-\[\#1e293b\]:hover {
-  background-color: #cbd5e1 !important;
+  background-color: #C2D8D1 !important; /* ADR-056: teal-tinted hover */
 }
 html.light .border-\[\#1e293b\] {
-  border-color: #cbd5e1 !important;
+  border-color: #C2D8D1 !important; /* ADR-056: cold hairline */
 }
 html.light .border-\[\#233145\], html.light .border-\[\#2b3a4f\] {
-  border-color: #94a3b8 !important;
+  border-color: #8AA8A0 !important; /* ADR-056: cold hairline */
 }
 html.light .text-slate-400 {
   color: #475569 !important;
@@ -145,11 +145,16 @@ html.light input, html.light select, html.light textarea {
   color: #0f172a !important;
 }
 
-/* Colored fills keep white text in light mode (same specificity, placed last wins) */
+/* Colored fills keep white text in light mode (same specificity, placed last wins).
+ * ADR-056: teal-500/400 gradient ends join the guarantee (white ≥5.47 on teal). */
 html.light .from-emerald-600,
 html.light .from-amber-600,
 html.light .bg-emerald-600,
 html.light .bg-emerald-600\/90,
+html.light .bg-emerald-500,
+html.light .from-emerald-500,
+html.light .to-emerald-500,
+html.light .to-emerald-400,
 html.light .bg-amber-600 {
   color: #ffffff !important;
 }
@@ -165,8 +170,8 @@ html.light .force-dark input { color: #f8fafc !important; }
 /* B2 (v1.2.0): daylight legibility. Neon-on-white fails WCAG — every pair
  * below is proven ≥4.5:1 by scripts/check-contrast.mjs. Dark panels (all
  * bg-[#…] map to light surfaces) are safe; .force-dark originals re-asserted. */
-html.light .text-emerald-400 { color: #047857 !important; }
-html.light .text-emerald-300 { color: #047857 !important; }
+html.light .text-emerald-400 { color: #115E59 !important; } /* ADR-056: teal-800 ink (7.58:1) */
+html.light .text-emerald-300 { color: #115E59 !important; } /* ADR-056: teal-800 ink (7.58:1) */
 html.light .text-amber-400 { color: #b45309 !important; }
 html.light .text-amber-300 { color: #92400e !important; }
 html.light .text-rose-300 { color: #be123c !important; }
@@ -199,7 +204,7 @@ html.light .bg-\[\#101a28\],
 html.light .bg-\[\#0e1522\],
 html.light .bg-\[\#0d1320\] {
   background-color: #ffffff !important;
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.05);
+  box-shadow: 0 1px 3px 0 rgb(17 94 89 / 0.07), 0 1px 2px -1px rgb(17 94 89 / 0.05); /* ADR-056: ambient teal */
 }
 html.light .bg-\[\#1c2f45\] {
   background-color: #f1f5f9 !important;
@@ -207,7 +212,7 @@ html.light .bg-\[\#1c2f45\] {
 html.light .border-\[\#1a2432\],
 html.light .border-\[\#2d3f56\],
 html.light .border-\[\#2b3a50\] {
-  border-color: #cbd5e1 !important;
+  border-color: #C2D8D1 !important; /* ADR-056: cold hairline */
 }
 /* Hero gradients: dark navy stops become light surfaces (same geometry). */
 html.light .from-\[\#111722\] {
@@ -229,7 +234,7 @@ html.light .bg-slate-700 {
 html.light .text-amber-400\/90, html.light .text-amber-400\/80 { color: #b45309 !important; }
 html.light .text-amber-300\/90, html.light .text-amber-300\/80, html.light .text-amber-300\/70 { color: #92400e !important; }
 html.light .text-amber-200\/90 { color: #92400e !important; }
-html.light .text-emerald-400\/80, html.light .text-emerald-300\/80 { color: #047857 !important; }
+html.light .text-emerald-400\/80, html.light .text-emerald-300\/80 { color: #115E59 !important; } /* ADR-056 */
 html.light .text-rose-300\/80 { color: #be123c !important; }
 /* Translucent status boxes: dark tints become pastel tints, borders follow. */
 html.light .bg-emerald-950\/60, html.light .bg-emerald-950\/70, html.light .bg-emerald-950\/80, html.light .bg-emerald-950 {
@@ -260,7 +265,7 @@ html.light .border-rose-800\/60, html.light .border-rose-800\/50, html.light .bo
  * CTA are deliberately untouched — documented residuals, not oversights. */
 html.light .bg-\[\#1e293b\] {
   background-color: #ffffff !important;
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.05);
+  box-shadow: 0 1px 3px 0 rgb(17 94 89 / 0.07), 0 1px 2px -1px rgb(17 94 89 / 0.05); /* ADR-056: ambient teal */
 }
 html.light .bg-rose-950 {
   background-color: rgb(255 241 242 / 0.9) !important;
@@ -306,6 +311,89 @@ html.light .text-amber-200 { color: #92400e !important; }
 }
 @media (min-width: 3840px) {
   .pos-product-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+}
+
+/* ADR-056 Teal Daylight (owner-approved 2026-12-10) — LIGHT SCOPE ONLY.
+ * Night is frozen: every rule below is `html.light`-scoped. The dark `:root`
+ * tokens and the unscoped AA rules above (dark fills) are NEVER touched.
+ * Identity: primary fills teal-700 #0F766E (white 5.47:1), ink teal-800
+ * #115E59 (7.58:1 on white), dots/rings/focus teal-600 #0D9488. Emerald keeps
+ * ONLY semantic-success slots (opacity washes, 700/800 deep, pastel badges,
+ * search-selection wash, native checkbox accent) — enumerated, not assumed.
+ * Pairs proven in scripts/check-contrast.mjs. Guard: geometry-guard MKT-056. */
+html.light .bg-emerald-600,
+html.light .bg-emerald-600\/90,
+html.light .bg-emerald-500 {
+  background-color: #0F766E !important;
+}
+html.light .hover\:bg-emerald-600:hover,
+html.light .hover\:bg-emerald-500:hover {
+  background-color: #115E59 !important;
+}
+html.light .bg-emerald-400 {
+  background-color: #0D9488 !important;
+}
+html.light .from-emerald-600,
+html.light .from-emerald-500 {
+  --tw-gradient-from: #0F766E !important;
+}
+html.light .to-emerald-500 {
+  --tw-gradient-to: #115E59 !important;
+}
+html.light .to-emerald-400 {
+  --tw-gradient-to: #0F766E !important;
+}
+html.light .hover\:from-emerald-500:hover {
+  --tw-gradient-from: #115E59 !important;
+}
+html.light .hover\:to-emerald-400:hover {
+  --tw-gradient-to: #0F766E !important;
+}
+html.light .border-emerald-500 {
+  border-color: #0D9488 !important;
+}
+html.light .focus\:border-emerald-500:focus {
+  border-color: #0D9488 !important;
+}
+html.light .focus\:ring-emerald-500:focus {
+  --tw-ring-color: #0D9488 !important;
+}
+html.light .hover\:border-emerald-500\/50:hover {
+  border-color: rgb(13 148 136 / 0.55) !important;
+}
+/* Hover-rescue (audit 2026-12-10): dark fills with no daylight cover
+ * (KeyPad, POS, Compta, Carnet, Suppliers, modals — 20 sites) → teal-100
+ * wash, keeping the remapped dark text readable (~15:1). */
+html.light .hover\:bg-\[\#233145\]:hover,
+html.light .hover\:bg-\[\#2b3a4f\]:hover {
+  background-color: #CCFBF1 !important;
+}
+/* Keyboard focus follows the daylight identity. */
+html.light .topbar button:focus-visible,
+html.light .topbar [role="menuitem"]:focus-visible {
+  outline-color: #0F766E !important;
+}
+/* Danger CTAs (daylight audit 2026-12-10): raw red fills kept, white text
+ * re-asserted (white on #E11D48 = 4.70:1); hover deepens to rose-700. */
+html.light .bg-rose-600,
+html.light .bg-rose-700 {
+  color: #ffffff !important;
+}
+html.light .hover\:bg-rose-500:hover {
+  background-color: #BE123C !important;
+  color: #ffffff !important;
+}
+html.light .hover\:bg-rose-600:hover {
+  color: #ffffff !important;
+}
+/* TVA 19% badge wash — the missed sibling of the mapped 950 washes. */
+html.light .bg-purple-950\/80,
+html.light .bg-purple-950 {
+  background-color: rgb(250 245 255 / 0.9) !important;
+}
+html.light .border-purple-800\/40,
+html.light .border-purple-800 {
+  border-color: #d8b4fe !important;
 }
 
 /* Print styling for Thermal Receipt (80mm) and Facture A4 */
