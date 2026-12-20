@@ -803,6 +803,11 @@ pub fn record_sale(
     let key = opt_str(&header["client_sale_id"], "client_sale_id")?;
 
     // Idempotent pre-check (outside the write tx, like the TS lane).
+    // M-F1 (field-audit, ADR-059): the client key alone identifies the sale
+    // (the UI never sends header.id — the lane generates it). The natural
+    // key (sales.id) is covered too: legacy NULL-key rows replay by id, and
+    // the same id under a DIFFERENT key is refused by name — never a raw
+    // "UNIQUE constraint failed: sales.id" to the caller.
     if let Some(k) = &key {
         if let Ok(row) = conn.query_row(
             "SELECT id, invoice_number, ticket_number FROM sales WHERE client_sale_id = ?1",
@@ -817,6 +822,30 @@ pub fn record_sale(
         ) {
             return Ok(row);
         }
+    }
+    if let Ok((inv, tick, stored_key)) = conn.query_row(
+        "SELECT invoice_number, ticket_number, client_sale_id FROM sales WHERE id = ?1",
+        [&id],
+        |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
+        },
+    ) {
+        if stored_key.as_deref() != key.as_deref() {
+            return Err(format!(
+                "[fiscal] sale id {id} already committed with different payload keys (stored client_sale_id={}, incoming={})",
+                stored_key.as_deref().unwrap_or("null"),
+                key.as_deref().unwrap_or("null")
+            ));
+        }
+        return Ok(serde_json::json!({
+            "id": id,
+            "invoice_number": inv,
+            "ticket_number": tick,
+        }));
     }
 
     // #004/F2: a legally closed LOCAL day is frozen — no new posting may land in it.
@@ -1039,6 +1068,34 @@ pub fn record_sale(
                 },
             ) {
                 return Ok(row);
+            }
+        }
+        // M-F1 race net (twin of the TS lane): natural-key collision resolves
+        // to the original row when the payload keys agree, else by name.
+        if msg.contains("sales.id") {
+            if let Ok((inv, tick, stored_key)) = conn.query_row(
+                "SELECT invoice_number, ticket_number, client_sale_id FROM sales WHERE id = ?1",
+                [&id],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                    ))
+                },
+            ) {
+                if stored_key.as_deref() != key.as_deref() {
+                    return Err(format!(
+                        "[fiscal] sale id {id} already committed with different payload keys (stored client_sale_id={}, incoming={})",
+                        stored_key.as_deref().unwrap_or("null"),
+                        key.as_deref().unwrap_or("null")
+                    ));
+                }
+                return Ok(serde_json::json!({
+                    "id": id,
+                    "invoice_number": inv,
+                    "ticket_number": tick,
+                }));
             }
         }
         return Err(msg);
@@ -3895,6 +3952,38 @@ mod tests {
     }
 
     #[test]
+    fn m_f1_replay_by_natural_id_and_named_conflict() {
+        // M-F1 (field-audit, ADR-059): legacy NULL-key rows must replay by
+        // sales.id (never the raw UNIQUE leak); the same id under a
+        // DIFFERENT key is refused by name; the same key under a different
+        // generated id is an idempotent replay of the original row.
+        let mut db = memdb();
+        let items = sale_items();
+        let legacy = sale_header(None); // id "s1", client_sale_id null
+        let r1 = record_sale(&mut db, &legacy, &items).unwrap();
+        let r2 = record_sale(&mut db, &legacy, &items).unwrap();
+        assert_eq!(r2["id"], r1["id"]);
+        assert_eq!(r2["invoice_number"], r1["invoice_number"]);
+        let keyed_other = sale_header(Some("MF1-OTHER"));
+        let err = record_sale(&mut db, &keyed_other, &items).unwrap_err();
+        assert!(
+            err.contains("already committed with different payload keys"),
+            "cross-key reuse must refuse by name, got: {err}"
+        );
+        assert!(!err.contains("UNIQUE constraint"), "raw SQLite leak: {err}");
+        let n: i64 = db
+            .query_row("SELECT COUNT(*) FROM sales", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1);
+        let stock: i64 = db
+            .query_row("SELECT stock_milli FROM products WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(stock, 46000); // drained exactly once
+    }
+
+    #[test]
     fn license_gate_denies_published_verdict() {
         let mut db = memdb();
         db.execute(
@@ -4153,6 +4242,7 @@ mod tests {
             .unwrap();
         assert_eq!(cid, None); // anonymous walk-in, name preserved on the row
         let mut h2 = sale_header(Some("CREDIT-GAP"));
+        h2["id"] = serde_json::json!("s1-credit-gap"); // independent sale (M-F1: distinct natural key)
         h2["client_id"] = serde_json::json!(1);
         h2["payment_method"] = serde_json::json!("CREDIT");
         h2["totals"]["timbre_ct"] = serde_json::json!(0);

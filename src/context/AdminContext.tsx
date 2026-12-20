@@ -38,10 +38,10 @@ import { upsertProductsNative } from '../core/product-authority';
 import { auditSessionEvent } from '../core/session-authority.js';
 import { restoreLocalSnapshotKeys } from '../core/local-snapshot.js';
 import { reverseReceiptLines, editReceiptLines, applyReceiptLines } from '../core/purchase-lane';
-import { nextBRNumber, validateReceptionPayment, validateSupplierPayment, isValidNIF } from '../core/supplier-finance';
+import { nextBRNumber, validateReceptionPaymentCt, validateSupplierPaymentCt, supplierBalanceAfterCt, isValidNIF } from '../core/supplier-finance';
 import { ean13CheckDigit } from '../core/barcode-svg';
 import { validateCreditLimit } from '../core/client-debt';
-import { dzdToCentimes } from '../core/money';
+import { dzdToCentimes, centimesToDzd } from '../core/money';
 import { cashMoveNative, cashActiveNative } from '../core/fiscal-authority';
 import type { TillOutcome } from '../core/till-outcome';
 import { can } from '../core/rbac.js';
@@ -345,18 +345,24 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const supplier = suppliers.find(s => s.id === supplierId);
     const supplierName = supplier ? supplier.name : `Fournisseur #${supplierId}`;
 
-    let totalHT = 0;
-    let totalTTC = 0;
+    // M-F2 (ADR-059): reception money runs in INTEGER CENTIMES end-to-end.
+    // Line fields stay float DZD for display/storage compat, but every
+    // total, guard and debt movement converts ONCE at this boundary —
+    // no Math.round(x*100)/100 float sums anywhere in the supplier lane.
+    let totalHtCt = 0;
+    let totalTtcCt = 0;
     for (const item of items) {
-      totalHT += item.total_line_ht;
-      totalTTC += item.total_line_ttc;
+      totalHtCt += dzdToCentimes(item.total_line_ht);
+      totalTtcCt += dzdToCentimes(item.total_line_ttc);
     }
-    totalHT = Math.round(totalHT * 100) / 100;
-    totalTTC = Math.round(totalTTC * 100) / 100;
+    const totalHT = centimesToDzd(totalHtCt);
+    const totalTTC = centimesToDzd(totalTtcCt);
 
-    // M4-fix: overpayment is refused (the remainder flows via supplier payment).
-    validateReceptionPayment(totalTTC, amountPaid);
-    const amountDue = Math.max(0, Math.round((totalTTC - amountPaid) * 100) / 100);
+    // M4-fix + M-F2: overpayment refused in centimes (no 0.5ct tolerance).
+    const paidAmountCt = dzdToCentimes(amountPaid);
+    validateReceptionPaymentCt(totalTtcCt, paidAmountCt);
+    const amountDueCt = totalTtcCt - paidAmountCt;
+    const amountDue = centimesToDzd(amountDueCt);
 
     // M1-fix: persistent per-year counter seeded from existing BRs — never
     // purchases.length-based (deletes must not recycle fiscal numbers).
@@ -370,7 +376,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       supplier_name: supplierName,
       items: [...items],
       total_ht: totalHT,
-      total_tva: Math.round((totalTTC - totalHT) * 100) / 100,
+      total_tva: centimesToDzd(totalTtcCt - totalHtCt),
       total_ttc: totalTTC,
       payment_method: paymentMethod,
       amount_paid: amountPaid,
@@ -423,13 +429,15 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ]);
 
     // 2. UPDATE SUPPLIER DEBT IF CREDIT OR PARTIAL PAYMENT
-    if (amountDue > 0) {
+    // M-F2: exact centime movement — balance_due (float DZD field) is
+    // converted once at the boundary, moved in integers, converted back.
+    if (amountDueCt > 0) {
       setSuppliers(prev =>
         prev.map(s => {
           if (s.id === supplierId) {
             return {
               ...s,
-              balance_due: Math.round((s.balance_due + amountDue) * 100) / 100,
+              balance_due: centimesToDzd(supplierBalanceAfterCt(dzdToCentimes(s.balance_due), amountDueCt)),
             };
           }
           return s;
@@ -463,7 +471,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // M5-fix: mirror the reversal mid-session (no stale native stock).
     void upsertProductsNative(rev.products!.filter(p => receipt.items.some(it => it.product_id === p.id)));
     setSuppliers(prev => prev.map(x => x.id === receipt.supplier_id
-      ? { ...x, balance_due: Math.round(Math.max(0, x.balance_due - receipt.amount_due) * 100) / 100 }
+      ? { ...x, balance_due: centimesToDzd(supplierBalanceAfterCt(dzdToCentimes(x.balance_due), -dzdToCentimes(receipt.amount_due))) }
       : x));
     setPurchases(prev => prev.filter(p => p.id !== id));
     void auditSessionEvent(s.username, 'profile.change', `receipt ${receipt.invoice_number} deleted by ${s.username}`);
@@ -482,17 +490,21 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (patch.items.length === 0) throw new Error('[receipt] a receipt needs at least one line');
     const out = editReceiptLines(products, receipt.items, patch.items);
     if (!out.products) throw new Error(`[receipt] ${out.error}`);
-    let totalHT = 0;
-    let totalTTC = 0;
+    // M-F2 (ADR-059): edited-receipt money in INTEGER CENTIMES, same as
+    // reception — totals, guard and debt delta convert once at the boundary.
+    let totalHtCt = 0;
+    let totalTtcCt = 0;
     for (const item of patch.items) {
-      totalHT += item.total_line_ht;
-      totalTTC += item.total_line_ttc;
+      totalHtCt += dzdToCentimes(item.total_line_ht);
+      totalTtcCt += dzdToCentimes(item.total_line_ttc);
     }
-    totalHT = Math.round(totalHT * 100) / 100;
-    totalTTC = Math.round(totalTTC * 100) / 100;
-    // M4-fix: the edited receipt cannot be overpaid either.
-    validateReceptionPayment(totalTTC, patch.amountPaid);
-    const amountDue = Math.max(0, Math.round((totalTTC - patch.amountPaid) * 100) / 100);
+    const totalHT = centimesToDzd(totalHtCt);
+    const totalTTC = centimesToDzd(totalTtcCt);
+    // M4-fix + M-F2: the edited receipt cannot be overpaid (centime-exact).
+    const paidAmountCt = dzdToCentimes(patch.amountPaid);
+    validateReceptionPaymentCt(totalTtcCt, paidAmountCt);
+    const amountDueCt = totalTtcCt - paidAmountCt;
+    const amountDue = centimesToDzd(amountDueCt);
     const changedIds = new Set([...receipt.items.map(i => i.product_id), ...patch.items.map(i => i.product_id)]);
     setProducts(prev => prev.map(p => {
       const next = out.products!.find(x => x.id === p.id);
@@ -501,14 +513,15 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // M5-fix: mirror the edited rows mid-session.
     void upsertProductsNative(out.products!.filter(p => changedIds.has(p.id)));
     // Debt delta: remove the old unpaid remainder, add the new one.
-    const debtDelta = Math.round((amountDue - receipt.amount_due) * 100) / 100;
+    // M-F2: exact centime delta (new due - old due), floored at zero balance.
+    const debtDeltaCt = amountDueCt - dzdToCentimes(receipt.amount_due);
     setSuppliers(prev => prev.map(x => x.id === receipt.supplier_id
-      ? { ...x, balance_due: Math.round(Math.max(0, x.balance_due + debtDelta) * 100) / 100 }
+      ? { ...x, balance_due: centimesToDzd(supplierBalanceAfterCt(dzdToCentimes(x.balance_due), debtDeltaCt)) }
       : x));
     setPurchases(prev => prev.map(p => p.id === id
       ? {
         ...p, items: [...patch.items], total_ht: totalHT,
-        total_tva: Math.round((totalTTC - totalHT) * 100) / 100, total_ttc: totalTTC,
+        total_tva: centimesToDzd(totalTtcCt - totalHtCt), total_ttc: totalTTC,
         payment_method: patch.paymentMethod, amount_paid: patch.amountPaid,
         amount_due: amountDue, note: patch.note,
       }
@@ -786,13 +799,16 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const s = requirePerm('expense.record');
     const supplier = suppliers.find(x => x.id === supplierId);
     if (!supplier) throw new Error('[supplier-pay] supplier not found');
-    // M4-fix: never pay more than the balance due.
-    validateSupplierPayment(supplier.balance_due, amount);
-    const rounded = Math.round(amount * 100) / 100;
+    // M4-fix + M-F2 (ADR-059): never pay more than the balance due —
+    // guard, till posting and balance movement all in INTEGER CENTIMES.
+    const balanceDueCt = dzdToCentimes(supplier.balance_due);
+    const amountCt = dzdToCentimes(amount);
+    validateSupplierPaymentCt(balanceDueCt, amountCt);
+    const rounded = centimesToDzd(amountCt);
     // M2-fix: cash leaves the drawer through the till lane (or honestly not).
     // Non-cash methods never touch the till: 'n/a' in the audit trail.
     const tillOutcome: TillOutcome | 'n/a' = paymentMethod === 'ESPECES'
-      ? await postTillExpense(dzdToCentimes(rounded), `supplier-pay ${supplier.name}`)
+      ? await postTillExpense(amountCt, `supplier-pay ${supplier.name}`)
       : 'n/a';
     const supplierName = supplier.name;
 
@@ -809,7 +825,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setSuppliers(prev =>
       prev.map(x => {
         if (x.id === supplierId) {
-          const newBalance = Math.max(0, Math.round((x.balance_due - rounded) * 100) / 100);
+          const newBalance = centimesToDzd(supplierBalanceAfterCt(dzdToCentimes(x.balance_due), -amountCt));
           return { ...x, balance_due: newBalance };
         }
         return x;

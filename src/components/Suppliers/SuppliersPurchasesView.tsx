@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { Product, PurchaseInvoice, PurchaseItem, Supplier, TVARate } from '../../types';
 import { can } from '../../core/rbac';
 import { formatDZD } from '../../core/display';
+import { dzdToCentimes, centimesToDzd, mulCentimesByQty } from '../../core/money';
 import { calculateNewPMP } from '../../utils/accounting';
 import {
   Truck,
@@ -180,8 +181,13 @@ export const SuppliersPurchasesView: React.FC = () => {
       tva_rate: npTva, stock_qty: 0, min_stock_alert: 10, unit: npUnit,
       has_expiry_date: false,
     });
-    const lineHT = Math.round(incomingQty * incomingBuyPriceHT * 100) / 100;
-    const lineTTC = Math.round(lineHT * (1 + npTva / 100) * 100) / 100;
+    // M-F2 (ADR-059): line money computed in INTEGER CENTIMES (unit HT ->
+    // centimes, x qty, TVA half-up on centimes — the DAL's own formula),
+    // converted back to float DZD only for the display/storage fields.
+    const lineHtCt = mulCentimesByQty(dzdToCentimes(incomingBuyPriceHT), incomingQty);
+    const lineTvaCt = Math.floor((lineHtCt * npTva) / 100 + 0.5);
+    const lineHT = centimesToDzd(lineHtCt);
+    const lineTTC = centimesToDzd(lineHtCt + lineTvaCt);
     setReceptionItems(prev => [...prev, {
       product_id: created.id, barcode: created.barcode,
       name_fr: created.name_fr, name_ar: created.name_ar,
@@ -220,8 +226,11 @@ export const SuppliersPurchasesView: React.FC = () => {
     const prod = products.find(p => p.id === selectedProductId);
     if (!prod || incomingQty <= 0) return;
 
-    const lineHT = Math.round(incomingQty * incomingBuyPriceHT * 100) / 100;
-    const lineTTC = Math.round(lineHT * (1 + incomingTVA / 100) * 100) / 100;
+    // M-F2 (ADR-059): centime-exact line math, same formula as the DAL.
+    const lineHtCt = mulCentimesByQty(dzdToCentimes(incomingBuyPriceHT), incomingQty);
+    const lineTvaCt = Math.floor((lineHtCt * incomingTVA) / 100 + 0.5);
+    const lineHT = centimesToDzd(lineHtCt);
+    const lineTTC = centimesToDzd(lineHtCt + lineTvaCt);
 
     const newItem: PurchaseItem = {
       product_id: prod.id,

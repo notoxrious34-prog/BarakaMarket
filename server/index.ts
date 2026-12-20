@@ -346,7 +346,13 @@ export function createApp(dbPath: string): { app: express.Express; baraka: Barak
       const out = baraka.recordSale(header, items);
       res.status(201).json(out);
     } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
+      const message = (e as Error).message;
+      // M-F1 (ADR-059): payload-key collisions refuse by name as 409 Conflict
+      // — clients must never see a raw SQLite UNIQUE string from this lane.
+      if (/already committed with different payload keys/.test(message)) {
+        res.status(409).json({ error: message }); return;
+      }
+      res.status(400).json({ error: message });
     }
   });
 

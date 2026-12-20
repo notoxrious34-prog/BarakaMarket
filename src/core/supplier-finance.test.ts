@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { nextBRNumber, validateReceptionPayment, validateSupplierPayment, isValidNIF, SeqStorage } from './supplier-finance.js';
+import { nextBRNumber, validateReceptionPaymentCt, validateSupplierPaymentCt, supplierBalanceAfterCt, isValidNIF, SeqStorage } from './supplier-finance.js';
 
 const mem = (init: Record<string, string> = {}): SeqStorage => {
   const m = new Map(Object.entries(init));
@@ -20,18 +20,38 @@ describe('supplier-finance: M1 monotonic BR numbers', () => {
   });
 });
 
-describe('supplier-finance: M4 payment guards', () => {
-  it('reception refuses overpayment, accepts exact and partial', () => {
-    assert.throws(() => validateReceptionPayment(1000, 1000.01), /overpayment/);
-    validateReceptionPayment(1000, 1000);
-    validateReceptionPayment(1000, 0);
-    assert.throws(() => validateReceptionPayment(1000, -1), />= 0/);
+// M-F2 (ADR-059): guards operate in INTEGER CENTIMES. The old float guards
+// accepted a sub-centime overpay (tolerance 0.005 DZD = 0.5ct) and were fed
+// float sums whose line math drifts a full centime from the fiscal core
+// (measured: 0.5 x 19.99 HT -> 9.99 float vs 1000ct integer). Money crossing
+// the supplier lane must be integer centimes at the guard boundary.
+describe('supplier-finance: M-F2 integer-centime guards', () => {
+  it('reception guard refuses ANY overpay in centimes, accepts exact/partial', () => {
+    assert.throws(() => validateReceptionPaymentCt(179400, 179401), /overpayment/);
+    validateReceptionPaymentCt(179400, 179400);
+    validateReceptionPaymentCt(179400, 0);
+    validateReceptionPaymentCt(179400, 100000);
+    assert.throws(() => validateReceptionPaymentCt(179400, -1), />= 0/);
+    assert.throws(() => validateReceptionPaymentCt(179400, 100.5), /integer/);
+    assert.throws(() => validateReceptionPaymentCt(179400.5, 0), /integer/);
   });
-  it('settlement refuses overpayment and non-positive amounts', () => {
-    assert.throws(() => validateSupplierPayment(500, 500.01), /overpayment/);
-    validateSupplierPayment(500, 500);
-    assert.throws(() => validateSupplierPayment(500, 0), /> 0/);
-    assert.throws(() => validateSupplierPayment(-1, 10), /bad balance/);
+  it('supplier guard refuses overpay and non-positive amounts in centimes', () => {
+    assert.throws(() => validateSupplierPaymentCt(50000, 50001), /overpayment/);
+    validateSupplierPaymentCt(50000, 50000);
+    validateSupplierPaymentCt(50000, 1);
+    assert.throws(() => validateSupplierPaymentCt(50000, 0), /> 0/);
+    assert.throws(() => validateSupplierPaymentCt(50000, -5), /> 0/);
+    assert.throws(() => validateSupplierPaymentCt(-1, 10), /bad balance/);
+    assert.throws(() => validateSupplierPaymentCt(50000, 10.5), /integer/);
+  });
+  it('balance movement is exact integer math, floored at zero, refuses fractions', () => {
+    assert.equal(supplierBalanceAfterCt(4200000, 1850000), 6050000);
+    assert.equal(supplierBalanceAfterCt(4200000, -4200000), 0);
+    assert.equal(supplierBalanceAfterCt(100, -999999), 0);
+    assert.throws(() => supplierBalanceAfterCt(100.5, 10), /integer/);
+    assert.throws(() => supplierBalanceAfterCt(100, 0.5), /integer/);
+    // The measured float-drift case: 0.5 x 19.99 HT is 1000ct, never 999ct.
+    assert.equal(supplierBalanceAfterCt(0, 1000), 1000);
   });
 });
 

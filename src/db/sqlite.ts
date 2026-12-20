@@ -2380,12 +2380,37 @@ export function openBarakaDb(dbPath: string): BarakaDb {
       // T1 (ADR-021): idempotent commit. A retried POST (double click, replay
       // after a dropped connection) returns the ORIGINAL row — seq, stock and
       // ledger are never consumed twice.
+      // M-F1 (field-audit): the natural key (sales.id) is part of the same
+      // contract. Legacy/manual commits may carry NO client key (NULL), yet a
+      // retry of the same sale id must still return the original row instead
+      // of leaking "UNIQUE constraint failed: sales.id".
+      // Contract note (ADR-059): the client key ALONE identifies the sale —
+      // the UI never sends header.id (the lane generates it), so a retry
+      // arrives with the same key under a different generated id and must
+      // return the original row. The only named refusal is the mirror case:
+      // the same sale id arriving with a DIFFERENT key than stored.
       const byKey = (k: string) => db.prepare(
-        'SELECT id, invoice_number, ticket_number FROM sales WHERE client_sale_id = ?',
-      ).get(k) as { id: string; invoice_number: string; ticket_number: string } | undefined;
+        'SELECT id, invoice_number, ticket_number, client_sale_id FROM sales WHERE client_sale_id = ?',
+      ).get(k) as { id: string; invoice_number: string; ticket_number: string; client_sale_id: string | null } | undefined;
+      const byId = (i: string) => db.prepare(
+        'SELECT id, invoice_number, ticket_number, client_sale_id FROM sales WHERE id = ?',
+      ).get(i) as { id: string; invoice_number: string; ticket_number: string; client_sale_id: string | null } | undefined;
+      const originalOf = (r: NonNullable<ReturnType<typeof byKey>>) => ({
+        id: r.id, invoice_number: r.invoice_number, ticket_number: r.ticket_number,
+      });
       if (clientSaleId) {
         const existing = byKey(clientSaleId);
-        if (existing) return { id: existing.id, invoice_number: existing.invoice_number, ticket_number: existing.ticket_number };
+        if (existing) return originalOf(existing);
+      }
+      {
+        const byExistingId = byId(id);
+        if (byExistingId) {
+          const storedKey = byExistingId.client_sale_id ?? null;
+          if (storedKey !== clientSaleId) {
+            throw new Error(`[db] sale id ${id} already committed with different payload keys (stored client_sale_id=${storedKey ?? 'null'}, incoming=${clientSaleId ?? 'null'})`);
+          }
+          return originalOf(byExistingId);
+        }
       }
       // #004/F2: a legally closed LOCAL day is frozen — no new posting may land in it.
       // (Idempotent replays return above, so retries of an already-recorded
@@ -2519,9 +2544,22 @@ export function openBarakaDb(dbPath: string): BarakaDb {
         try { db.exec('ROLLBACK'); } catch { /* already rolled back */ }
         // T1 race net: two checkouts with the same key racing each other —
         // the loser returns the winner's row instead of an error.
-        if (clientSaleId && /UNIQUE constraint failed: sales\.client_sale_id|idx_sales_client_sale_id/.test((e as Error).message)) {
+        // M-F1: same net for the natural key (sales.id), and cross-key
+        // collisions resolve BY NAME — never a raw UNIQUE leak.
+        const msg = (e as Error).message;
+        if (clientSaleId && /UNIQUE constraint failed: sales\.client_sale_id|idx_sales_client_sale_id/.test(msg)) {
           const winner = byKey(clientSaleId);
-          if (winner) return { id: winner.id, invoice_number: winner.invoice_number, ticket_number: winner.ticket_number };
+          if (winner) return originalOf(winner);
+        }
+        if (/UNIQUE constraint failed: sales\.id/.test(msg)) {
+          const winner = byId(id);
+          if (winner) {
+            const storedKey = winner.client_sale_id ?? null;
+            if (storedKey !== clientSaleId) {
+              throw new Error(`[db] sale id ${id} already committed with different payload keys (stored client_sale_id=${storedKey ?? 'null'}, incoming=${clientSaleId ?? 'null'})`);
+            }
+            return originalOf(winner);
+          }
         }
         throw e;
       }

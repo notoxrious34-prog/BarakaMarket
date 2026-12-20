@@ -93,6 +93,59 @@ test('t1: legacy rows without a key still commit (null-key path)', () => {
   b.close();
 });
 
+// ---- M-F1 (field-audit follow-up): replay safety beyond the keyed path ----
+// Live repro (2026-12-20): re-POSTing a committed sale whose row carries a
+// NULL client_sale_id (legacy/manual commit) returned the raw SQLite error
+// "UNIQUE constraint failed: sales.id" instead of the original row. The
+// idempotency contract must also cover the natural key (sales.id): a retry
+// of the SAME sale id returns the original row and consumes nothing; a
+// DIFFERENT payload reusing that id is refused by name, never silently merged.
+
+test('m-f1: replay with same sales.id but no client key returns ORIGINAL row', () => {
+  const b = openBarakaDb(':memory:');
+  b.upsertProduct(PROD);
+  const first = b.recordSale(header({ id: 'MF1-SALE-1' }), LINES);
+  const retry = b.recordSale(header({ id: 'MF1-SALE-1' }), LINES);
+  assert.equal(retry.id, first.id);
+  assert.equal(retry.invoice_number, first.invoice_number);
+  assert.equal(retry.ticket_number, first.ticket_number);
+  assert.equal(b.activeSalesCount(), 1);
+  assert.equal(seqLast(b, 'FACT'), 1);
+  assert.equal(seqLast(b, 'T'), 1);
+  assert.equal(b.getProduct(1).stock_milli, 40550);
+  b.close();
+});
+
+test('m-f1: same sales.id with a different payload is refused by name', () => {
+  const b = openBarakaDb(':memory:');
+  b.upsertProduct(PROD);
+  const first = b.recordSale(header({ id: 'MF1-SALE-2', client_sale_id: 'MF1-KEY-2' }), LINES);
+  assert.throws(
+    () => b.recordSale(header({ id: 'MF1-SALE-2', client_sale_id: 'MF1-OTHER-KEY' }), LINES),
+    /\[db\] sale id .* already committed with different payload keys/,
+  );
+  assert.equal(b.activeSalesCount(), 1);
+  assert.equal(seqLast(b, 'FACT'), first.invoice_number.endsWith('000001') ? 1 : seqLast(b, 'FACT'));
+  b.close();
+});
+
+test('m-f1: same client key with a different sales.id is an idempotent replay of the ORIGINAL row', () => {
+  // Production contract (SaleContext): the UI mints ONE saleKey per finalize
+  // and never sends header.id — the lane generates it. A retry therefore
+  // arrives with the same key but a different (server-generated) id, and must
+  // return the original row. (The older strict reading broke t1/t3, which
+  // encode exactly this contract — see ADR-059.)
+  const b = openBarakaDb(':memory:');
+  b.upsertProduct(PROD);
+  const first = b.recordSale(header({ id: 'MF1-SALE-3A', client_sale_id: 'MF1-KEY-3' }), LINES);
+  const retry = b.recordSale(header({ id: 'MF1-SALE-3B', client_sale_id: 'MF1-KEY-3' }), LINES);
+  assert.equal(retry.id, first.id);
+  assert.equal(retry.invoice_number, first.invoice_number);
+  assert.equal(b.activeSalesCount(), 1);
+  assert.equal(seqLast(b, 'FACT'), 1);
+  b.close();
+});
+
 test('t3: v1 file migrates to v2 preserving rows, then dedupes', () => {
   const p = tmpFile('migv1');
   try {

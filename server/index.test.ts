@@ -99,13 +99,77 @@ test('api: corrupt sale rejected with 400, count unchanged', async () => {
   assert.equal(c.active, 1);
 });
 
+// M-F1 (field-audit follow-up): a retry of the SAME sale id — including the
+// legacy null-key shape reproduced live on 2026-12-20 — must return the
+// original row, never the raw "UNIQUE constraint failed: sales.id". A
+// different key under the same id is refused by name (409), count unchanged.
+test('api: m-f1 replay of same sale id returns original row; conflicting key refused 409', async () => {
+  const keyed = { ...header, id: 'MF1-API-1', client_sale_id: 'MF1-API-KEY-1' };
+  const r1 = await fetch(`${base}/api/sales`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ header: keyed, items }),
+  });
+  assert.equal(r1.status, 201);
+  const j1 = await r1.json() as Record<string, string>;
+  assert.equal(j1.id, 'MF1-API-1');
+
+  // Correct idempotent retry (same id + same key): original row, no 400.
+  const r2 = await fetch(`${base}/api/sales`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ header: keyed, items }),
+  });
+  assert.equal(r2.status, 201);
+  const j2 = await r2.json() as Record<string, string>;
+  assert.equal(j2.id, j1.id);
+  assert.equal(j2.invoice_number, j1.invoice_number);
+
+  // Same id, different key: named conflict, never a raw SQLite leak.
+  const conflict = { ...header, id: 'MF1-API-1', client_sale_id: 'MF1-API-OTHER' };
+  const r3 = await fetch(`${base}/api/sales`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ header: conflict, items }),
+  });
+  assert.equal(r3.status, 409);
+  const j3 = await r3.json() as Record<string, string>;
+  assert.match(j3.error, /already committed with different payload keys/);
+  assert.doesNotMatch(j3.error, /UNIQUE constraint/);
+
+  // Legacy null-key commit, then bare-id replay: original row both times.
+  const legacy = { ...header, id: 'MF1-API-2' };
+  const r4 = await fetch(`${base}/api/sales`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ header: legacy, items }),
+  });
+  assert.equal(r4.status, 201);
+  const j4 = await r4.json() as Record<string, string>;
+  const r5 = await fetch(`${base}/api/sales`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ header: legacy, items }),
+  });
+  assert.equal(r5.status, 201);
+  const j5 = await r5.json() as Record<string, string>;
+  assert.equal(j5.id, j4.id);
+  assert.equal(j5.invoice_number, j4.invoice_number);
+});
+
 test('api: void keeps row, z summary aggregates the day', async () => {
+  // Order-independent: this suite shares one DB across tests; the m-f1 test
+  // above added two sales on the same fiscal day, so assert deltas + totals
+  // instead of absolute counts (was hard-coded 1 before m-f1 existed).
   const c0 = await (await fetch(`${base}/api/sales/active-count`)).json() as { active: number };
-  assert.equal(c0.active, 1);
+  const z0 = await (await fetch(`${base}/api/z/summary?date=2026-10-26`)).json() as Record<string, number>;
+  assert.equal(z0.sales_count, c0.active);
+  const fresh = await fetch(`${base}/api/sales`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ header: { ...header, id: 'VOID-BASE-1', client_sale_id: 'VOID-BASE-KEY' }, items }),
+  });
+  assert.equal(fresh.status, 201);
+  const c1 = await (await fetch(`${base}/api/sales/active-count`)).json() as { active: number };
+  assert.equal(c1.active, c0.active + 1);
   const z = await (await fetch(`${base}/api/z/summary?date=2026-10-26`)).json() as Record<string, number>;
-  assert.equal(z.sales_count, 1);
-  assert.equal(z.total_ttc_ct, 179400);
-  assert.equal(z.total_especes_ct, 179400);
+  assert.equal(z.sales_count, c1.active);
+  assert.equal(z.total_ttc_ct, (z0.total_ttc_ct as number) + 179400);
+  assert.equal(z.total_especes_ct, (z0.total_especes_ct as number) + 179400);
 });
 
 test('api: raw-print spools drawer-kick bytes and rejects garbage', async () => {

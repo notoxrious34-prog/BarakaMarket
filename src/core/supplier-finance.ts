@@ -3,8 +3,14 @@
  * Pure helpers for the supplier lane: BR numbering, payment guards, NIF.
  * Storage access is injected (localStorage in prod, Map-backed in tests).
  *
+ * M-F2 (ADR-059): ALL supplier money guards run in INTEGER CENTIMES.
+ * The legacy float-DZD guards were removed once every call site moved
+ * to the *Ct guards — float money (and its 0.5ct tolerance window) has
+ * no place in the supplier lane.
+ *
  * @module core/supplier-finance
  */
+import { assertIntegerCentimes, type Centimes } from './money.js';
 
 export interface SeqStorage {
   getItem(k: string): string | null;
@@ -37,18 +43,43 @@ export function nextBRNumber(store: SeqStorage, year: number, existing: string[]
   return `BR-${year}-${pad4(next)}`;
 }
 
-/** M4-fix: reception payment must stay inside [0, total]. */
-export function validateReceptionPayment(totalTTC: number, amountPaid: number): void {
-  if (!Number.isFinite(amountPaid) || amountPaid < 0) throw new Error('[reception] amount paid must be >= 0');
-  if (!Number.isFinite(totalTTC) || totalTTC < 0) throw new Error('[reception] bad total');
-  if (amountPaid - totalTTC > 0.005) throw new Error('[reception] overpayment refused — settle the remainder via supplier payment');
+/**
+ * M-F2 (ADR-059): reception payment guard in INTEGER CENTIMES.
+ * No tolerance window: one centime over the total refuses. Non-integer
+ * inputs refuse by name (assertIntegerCentimes).
+ */
+export function validateReceptionPaymentCt(totalTtcCt: Centimes, paidAmountCt: Centimes): void {
+  assertIntegerCentimes(totalTtcCt, 'total_ttc_ct');
+  assertIntegerCentimes(paidAmountCt, 'amount_paid_ct');
+  if (paidAmountCt < 0) throw new Error('[reception] amount paid must be >= 0');
+  if (totalTtcCt < 0) throw new Error('[reception] bad total');
+  if (paidAmountCt > totalTtcCt) throw new Error('[reception] overpayment refused — settle the remainder via supplier payment');
 }
 
-/** M4-fix: supplier settlement must stay inside (0, balance]. */
-export function validateSupplierPayment(balanceDue: number, amount: number): void {
-  if (!Number.isFinite(amount) || amount <= 0) throw new Error('[supplier-pay] amount must be > 0');
-  if (!Number.isFinite(balanceDue) || balanceDue < 0) throw new Error('[supplier-pay] bad balance');
-  if (amount - balanceDue > 0.005) throw new Error('[supplier-pay] overpayment refused — amount exceeds the balance due');
+/**
+ * M-F2 (ADR-059): supplier settlement guard in INTEGER CENTIMES.
+ * Amount must be in (0, balance]; non-integers refuse by name.
+ */
+export function validateSupplierPaymentCt(balanceDueCt: Centimes, amountCt: Centimes): void {
+  assertIntegerCentimes(balanceDueCt, 'balance_due_ct');
+  assertIntegerCentimes(amountCt, 'amount_ct');
+  if (amountCt <= 0) throw new Error('[supplier-pay] amount must be > 0');
+  if (balanceDueCt < 0) throw new Error('[supplier-pay] bad balance');
+  if (amountCt > balanceDueCt) throw new Error('[supplier-pay] overpayment refused — amount exceeds the balance due');
+}
+
+/**
+ * M-F2 (ADR-059): exact supplier-debt movement in integer centimes.
+ * Positive delta adds debt (reception/edit-up), negative removes it
+ * (payment/edit-delete); the balance never goes below zero. All inputs
+ * must be integer centimes — fractional centimes refuse by name instead
+ * of being silently rounded (the old Math.round(x*100)/100 drift).
+ */
+export function supplierBalanceAfterCt(balanceDueCt: Centimes, deltaCt: Centimes): Centimes {
+  assertIntegerCentimes(balanceDueCt, 'balance_due_ct');
+  assertIntegerCentimes(deltaCt, 'delta_ct');
+  const next = balanceDueCt + deltaCt;
+  return next > 0 ? next : 0;
 }
 
 /** M7-fix: Algerian NIF is exactly 15 digits (empty = not provided). */
