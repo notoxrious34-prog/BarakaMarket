@@ -6,6 +6,7 @@
  */
 import type { LicenseStatus } from './licensing';
 import { LOOPBACK_BASE } from './fiscal-authority';
+import { writeMetaKv } from './machine-authority';
 
 export interface StoredLicense {
   status: LicenseStatus;
@@ -16,8 +17,17 @@ export interface StoredLicense {
   hwid?: string;
 }
 
-/** SQLite meta mirror key (server lane `/api/meta/:key`, 512-char cap respected). */
+/** SQLite meta mirror key (server lane `/api/meta/:key`). */
 export const LICENSE_META_KEY = 'license_state';
+
+/**
+ * Mirror value cap, shared with `server/index.ts` (`/api/meta/:key`).
+ * Field-audit L-AK2: AK2 envelope keys are 299+ chars; a full record with a
+ * long store name exceeds the old 512 cap and the mirror was silently
+ * dropped. 4096 fits every legitimate envelope (parse rejects raw >2048B)
+ * while still bounding abuse.
+ */
+export const LICENSE_META_MAX_LEN = 4096;
 
 const LICENSE_KEY = 'baraka_license_v1';
 const SEED_KEY = 'baraka_machine_seed';
@@ -43,6 +53,8 @@ export function getOrCreateMachineSeed(): string {
       for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
     }
     seed = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+    // M-L2: seal immediately — an unpersisted seed rotates the HWID on every
+    // fresh page load until some other path happens to write it.
     try { s.setItem(SEED_KEY, seed); } catch { /* private mode */ }
   }
   return seed;
@@ -77,17 +89,14 @@ export function loadStoredLicense(): StoredLicense | null {
 
 export function saveStoredLicense(l: StoredLicense): void {
   ls()?.setItem(LICENSE_KEY, JSON.stringify(l));
-  // Fire-and-forget SQLite mirror — loopback may be absent (browser-only lane).
+  // SQLite mirror via the single token-aware writer (M-L2): invoke-first on
+  // the EXE lane; browser lane attaches the loopback token when available.
+  // The local copy stays authoritative when every lane is offline.
   try {
     const payload = JSON.stringify(l);
-    if (payload.length > 512) return; // server meta cap: skip mirror, local copy stays
-    void fetch(`${LOOPBACK_BASE}/api/meta/license_state`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ value: payload }),
-      signal: AbortSignal.timeout(2000),
-    }).catch(() => { /* offline lane: localStorage remains authoritative */ });
-  } catch { /* fetch unavailable */ }
+    if (payload.length > LICENSE_META_MAX_LEN) return; // server meta cap: skip mirror, local copy stays
+    writeMetaKv(LICENSE_META_KEY, payload);
+  } catch { /* meta unavailable: local copy stays */ }
 }
 
 /**

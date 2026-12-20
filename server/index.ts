@@ -926,7 +926,7 @@ export function createApp(dbPath: string): { app: express.Express; baraka: Barak
   app.post('/api/meta/:key', (req, res) => {
     try {
       const { value } = req.body as { value?: unknown };
-      if (typeof value !== 'string' || value.length > 512) { res.status(400).json({ error: 'body must be {value: string<=512}' }); return; }
+      if (typeof value !== 'string' || value.length > 4096) { res.status(400).json({ error: 'body must be {value: string<=4096}' }); return; }
       baraka.setMeta(req.params.key, value);
       res.json({ ok: true });
     } catch (e) {

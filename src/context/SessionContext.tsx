@@ -18,7 +18,7 @@ import { checkForUpdate } from '../core/update-lane';
 import { computeHwid, collectBrowserFingerprint, validateLicense } from '../core/licensing';
 import { getOrCreateMachineSeed, getInstallEpochMs, loadStoredLicense, restoreLicenseFromSqlite, saveStoredLicense } from '../core/license-store';
 import { ensureMachineSeed, collectMachineFacts, nativeParts, publishLicenseGate } from '../core/machine-authority';
-import { assessStoredLicense } from '../core/license-verify';
+import { assessStoredLicense, validateAnyLicense } from '../core/license-verify';
 import type { Sale } from '../types';
 import { STORAGE_KEYS } from './store-keys';
 
@@ -77,6 +77,10 @@ export interface SessionContextType {
   licenseDrift: boolean;
   /** L1 detail: last Ed25519 re-verification passed (false => forged/corrupt). */
   licenseCryptoOk: boolean;
+  /** M-L1: AK2 maxVer ceiling breached by running version (warning only, cap named) — never locks. */
+  licenseMaxVerWarning: string | null;
+  /** Field-audit L-AK2: re-run the boot license assessment now (activation just saved a new record). */
+  refreshLicense: () => void;
   /** Read-only guard access to the live session (perm checks in inner contexts). */
   sessionRef: React.MutableRefObject<Session | null>;
   touchSession: () => void;
@@ -423,6 +427,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [licenseBroken, setLicenseBroken] = useState(false);
   const [licenseDrift, setLicenseDrift] = useState(false);
   const [licenseCryptoOk, setLicenseCryptoOk] = useState(true);
+  const [licenseMaxVerWarning, setLicenseMaxVerWarning] = useState<string | null>(null);
   // ADR-050 P4: monotonic ratchet (W3) — a clock rolled back >1h is tamper.
   const [licenseTampered, setLicenseTampered] = useState(false);
   useEffect(() => {
@@ -457,11 +462,13 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const facts = await collectMachineFacts();
         const currentHwid = computeHwid(facts ? nativeParts(facts, seed) : collectBrowserFingerprint(seed));
         const legacyHwid = computeHwid(collectBrowserFingerprint(seed));
-        const a = await assessStoredLicense(rec, currentHwid, validateLicense,
-          legacyHwid !== currentHwid ? [legacyHwid] : []);
+        const a = await assessStoredLicense(rec, currentHwid, validateAnyLicense,
+          legacyHwid !== currentHwid ? [legacyHwid] : [], APP_VERSION);
         if (cancelled) return;
         setLicenseDrift(a.drift);
         setLicenseCryptoOk(a.cryptoOk);
+        // M-L1: ceiling breach is disclosed, never locking (activation-time hard check lives in the License view).
+        setLicenseMaxVerWarning(a.maxVerBreached ?? null);
         // Enforce only when the activation HWID is known: a signature that
         // fails against its OWN hwid is forged or corrupted — never genuine —
         // and a genuine key on another machine must re-activate here.
@@ -488,6 +495,16 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         : 'LICENSE_TRIAL_EXPIRED';
     publishLicenseGate(!isTrialExpired, isTrialExpired ? reason : undefined);
   }, [isTrialExpired, licenseBroken, licenseCryptoOk, licenseTampered]);
+
+  // Field-audit L-AK2: activation saves a new record mid-session — re-run the
+  // boot assessment + snapshot immediately so the lane gate republishes
+  // (previously only a full restart re-assessed, and a stale deny locked the till).
+  const refreshLicense = useCallback((): void => {
+    setLicenseBroken(false);
+    setLicenseCryptoOk(true);
+    setLicenseMaxVerWarning(null);
+    setLicenseRev(r => r + 1);
+  }, []);
 
   const requirePerm = useCallback((perm: 'expense.record' | 'worker.manage' | 'payroll.settle') => {
     const s = sessionRef.current;
@@ -528,7 +545,8 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     isFiscalMode,
     licenseActivated: licenseSnapshot.activated,
     trialRemaining: { sales: licenseSnapshot.sales, days: licenseSnapshot.days },
-    isTrialExpired, inGrace, licenseTampered, licenseBroken, licenseDrift, licenseCryptoOk,
+    isTrialExpired, inGrace, licenseTampered, licenseBroken, licenseDrift, licenseCryptoOk, licenseMaxVerWarning,
+    refreshLicense,
     sessionRef,
     touchSession,
     requirePerm,
@@ -541,7 +559,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     toggleTheme, updateAvailable, dismissUpdateBadge, activeView,
     settingsTabRequest, isHardwareScaleActive, scaleWeightGrams, authority,
     isFiscalMode, licenseSnapshot, isTrialExpired, inGrace, licenseTampered,
-    licenseBroken, licenseDrift, licenseCryptoOk, touchSession,
+    licenseBroken, licenseDrift, licenseCryptoOk, licenseMaxVerWarning, refreshLicense, touchSession,
     requirePerm, cashierStamp, auditFiscal,
   ]);
 
